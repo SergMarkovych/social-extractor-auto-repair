@@ -18,13 +18,20 @@ import {
   isRecurringAlarm,
   onRecurringAlarm,
 } from "../features/scheduler/recurring";
+import {
+  registerForOrigin,
+  injectNow,
+  reconcileRegistrations,
+} from "../features/sites/site-access";
 
 export default defineBackground(() => {
   chrome.runtime.onInstalled.addListener(() => {
     void migrate().then(() => reconcileSchedules());
+    void reconcileRegistrations();
   });
   // also migrate + reconcile on cold start (SW wakes without onInstalled)
   void migrate().then(() => reconcileSchedules());
+  void reconcileRegistrations();
 
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!isTrustedMessage(msg, sender)) return false;
@@ -56,6 +63,15 @@ export default defineBackground(() => {
         case "RECONCILE_SCHEDULES":
           await reconcileSchedules();
           sendResponse({ ok: true });
+          break;
+        case "ENABLE_SITE":
+          try {
+            await registerForOrigin(m.origin);
+            await injectNow(m.tabId);
+            sendResponse({ ok: true });
+          } catch (e) {
+            sendResponse({ ok: false, error: String(e) });
+          }
           break;
       }
     })();

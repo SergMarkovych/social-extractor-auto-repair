@@ -44,7 +44,8 @@ export type BackgroundMessage =
   | { type: "AUTO_STOP" }
   | { type: "AUTO_STATUS" }
   | { type: "SESSION_DONE"; reason: EndReason; count: number }
-  | { type: "RECONCILE_SCHEDULES" };
+  | { type: "RECONCILE_SCHEDULES" }
+  | { type: "ENABLE_SITE"; origin: string; tabId: number };
 
 export type Message = ContentMessage | BackgroundMessage;
 export type MessageType = Message["type"];
@@ -99,6 +100,7 @@ const ALL_TYPES = new Set<MessageType>([
   "START", "STOP", "EXPORT", "STATUS", "PING", "TEST", "FIELD_MAP", "DOM_SNAPSHOT",
   "SET_FIELDS", "GET_LOG", "CLEAR_LOG", "CLEAR", "DEBUG_STATE",
   "AUTO_START", "AUTO_STOP", "AUTO_STATUS", "SESSION_DONE", "RECONCILE_SCHEDULES",
+  "ENABLE_SITE",
 ]);
 
 /**
