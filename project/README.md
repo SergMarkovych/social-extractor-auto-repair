@@ -1,5 +1,9 @@
 # Generic Social Extractor — v1.0 (refactored)
 
+![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white)
+![WXT](https://img.shields.io/badge/built%20with-WXT-67D55E)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+
 Локальное Chrome-расширение (Manifest V3) + Python-анализатор для **личного**
 сбора и анализа постов/комментариев из лент соцсетей. Приоритет №1 — не
 заблокировать аккаунт. Полная спецификация продукта — `docs/SPEC.md`.
