@@ -24,6 +24,8 @@ import {
   sanitize,
   getLanguagePreference,
   setLanguagePreference,
+  getActiveRepairJob,
+  setActiveRepairJob,
 } from "../../lib/storage";
 import { DEFAULT_CONFIG, HUMANITY_PRESETS, makeProfile, defaultSchedule } from "../../lib/config";
 import { HELP, RISK_NOTE, platformForHost } from "../../lib/popup-data";
@@ -56,6 +58,7 @@ let currentHost = "";
 let currentUrl = "";
 let bufferCountForActive = 0;
 let debugTimer: ReturnType<typeof setInterval> | null = null;
+let resumeRepairPoll: ((jobId: string) => Promise<void>) | null = null;
 
 function setStatus(text: string): void {
   const el = $("status");
@@ -153,6 +156,49 @@ async function refreshSiteAccess(): Promise<void> {
   btn.style.display = "";
   if (hint) { hint.textContent = t("site.enableHint", lang); hint.style.display = ""; }
 }
+const CONTENT_JS = "content-scripts/content.js";
+
+async function pingTab(tabId: number): Promise<boolean> {
+  try {
+    const r = await sendToTab(tabId, { type: "PING" });
+    return !!(r && (r as { ready?: boolean }).ready);
+  } catch {
+    return false;
+  }
+}
+
+async function ensureContentScript(
+  tabId: number,
+  originPattern: string | null,
+): Promise<boolean> {
+  if (await pingTab(tabId)) return true;
+  let permitted = false;
+  if (originPattern && isFacebookOrigin(originPattern)) {
+    permitted = true;
+  } else if (originPattern) {
+    try { permitted = await chrome.permissions.contains({ origins: [originPattern] }); }
+    catch { permitted = false; }
+  }
+  if (!permitted) return false;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: [CONTENT_JS] });
+  } catch {
+    return false;
+  }
+  return pingTab(tabId);
+}
+
+async function ensureForActiveTab(): Promise<{ tab: chrome.tabs.Tab; ready: boolean }> {
+  const tab = await activeTab();
+  if (tab.id == null) return { tab, ready: false };
+  const ready = await ensureContentScript(tab.id, originPatternFor(tab));
+  return { tab, ready };
+}
+
+function notReadyStatus(): void {
+  setStatus(t("status.notInjected", lang));
+}
+
 function runtimeCfg(p: Profile): RuntimeConfig {
   return { ...p, _key: p.key, _label: p.label };
 }
@@ -504,15 +550,22 @@ function renderFieldMap(map: FieldMapResult | undefined): void {
 }
 
 async function sendTest(cfg: RuntimeConfig): Promise<TestReport | undefined> {
-  const tab = await activeTab();
-  return tab.id != null ? sendToTab(tab.id, { type: "TEST", cfg, lang }) : undefined;
+  const { tab, ready } = await ensureForActiveTab();
+  if (tab.id == null || !ready) return undefined;
+  return sendToTab(tab.id, { type: "TEST", cfg, lang });
 }
 
 async function runFieldMap(): Promise<void> {
   state.profiles[state.activeProfile] = profileFromForm();
   const cfg = runtimeCfg(activeProfile());
   setStatus(t("status.scanning", lang));
-  const tab = await activeTab();
+  const { tab, ready } = await ensureForActiveTab();
+  if (!ready) {
+    renderFieldMap(undefined);
+    notReadyStatus();
+    await refreshSiteAccess();
+    return;
+  }
   const map = tab.id != null ? await sendToTab(tab.id, { type: "FIELD_MAP", cfg, lang }) : undefined;
   renderFieldMap(map);
   setStatus(map?.fields ? t("status.fieldMapUpdated", lang) : t("status.fieldMapNoResponse", lang));
@@ -879,7 +932,11 @@ function renderDebug(d: Record<string, unknown> | undefined): string {
 async function pollDebug(): Promise<void> {
   const body = $("debugBody");
   if (!body) return;
-  const tab = await activeTab();
+  const { tab, ready } = await ensureForActiveTab();
+  if (!ready) {
+    body.textContent = t("status.notInjected", lang);
+    return;
+  }
   const d = tab.id != null ? await sendToTab(tab.id, { type: "DEBUG_STATE" }) : undefined;
   body.textContent = renderDebug(d as Record<string, unknown> | undefined);
 }
@@ -1000,7 +1057,15 @@ function bind(): void {
   $("test")?.addEventListener("click", async () => {
     state.profiles[state.activeProfile] = profileFromForm();
     setStatus(t("status.testing", lang));
-    const r = await sendTest(runtimeCfg(activeProfile()));
+    const { tab, ready } = await ensureForActiveTab();
+    if (!ready) {
+      notReadyStatus();
+      await refreshSiteAccess();
+      return;
+    }
+    const r = tab.id != null
+      ? await sendToTab(tab.id, { type: "TEST", cfg: runtimeCfg(activeProfile()), lang })
+      : undefined;
     setStatus(renderReport(r));
     if (r?.ok) state.profiles[state.activeProfile].lastTestOk = new Date().toISOString().slice(0, 10);
     else delete state.profiles[state.activeProfile].lastTestOk;
@@ -1023,7 +1088,12 @@ function bind(): void {
     await persist();
     const cfg = runtimeCfg(activeProfile());
     const cutoff = getVal("cutoff") || null;
-    const tab = await activeTab();
+    const { tab, ready } = await ensureForActiveTab();
+    if (!ready) {
+      notReadyStatus();
+      await refreshSiteAccess();
+      return;
+    }
     const r = tab.id != null ? await sendToTab(tab.id, { type: "START", cutoff, cfg, auto: false }) : undefined;
     setStatus(r?.ok
       ? t("status.collectingRunning", lang, { label: cfg.label, buffered: String((r as { buffered?: number }).buffered ?? "") })
@@ -1101,16 +1171,18 @@ function bind(): void {
 
   async function pollStatus(jobId: string): Promise<void> {
     for (let i = 0; i < 600; i++) { // up to ~20 min, every 2s
-      await new Promise((r) => setTimeout(r, 2000));
+      if (i > 0) await new Promise((r) => setTimeout(r, 2000));
       try {
         const r = await fetch(`${AGENT}/status?job=${encodeURIComponent(jobId)}`);
         const s = await r.json();
         if (s.state === "working") {
           repairStatus(t("repair.working", lang, { step: s.step || "" }).trim(), "work");
         } else if (s.state === "done") {
+          await setActiveRepairJob(null);
           repairStatus("✅ " + (s.verdict || t("repair.doneDefault", lang)), "ok");
           return;
         } else if (s.state === "error") {
+          await setActiveRepairJob(null);
           repairStatus("⚠️ " + (s.verdict || t("repair.errDefault", lang)), "err");
           return;
         }
@@ -1121,6 +1193,7 @@ function bind(): void {
     }
     repairStatus(t("repair.tooLong", lang), "err");
   }
+  resumeRepairPoll = pollStatus;
 
   $("repairSend")?.addEventListener("click", async () => {
     const msgEl = $("repairMsg") as HTMLTextAreaElement | null;
@@ -1137,9 +1210,9 @@ function bind(): void {
     const prof = activeProfile();
     const log = await getLog(key);
     const cfg = runtimeCfg(prof);
-    const tab = await activeTab();
+    const { tab, ready } = await ensureForActiveTab();
     let snapshot: unknown = null;
-    if (tab.id != null) {
+    if (tab.id != null && ready) {
       try { snapshot = await sendToTab(tab.id, { type: "DOM_SNAPSHOT", cfg }); } catch { /* best effort */ }
     }
     const job = {
@@ -1170,6 +1243,7 @@ function bind(): void {
         body: JSON.stringify(job),
       });
       const { jobId } = await r.json();
+      await setActiveRepairJob(jobId);
       repairStatus(t("repair.accepted", lang), "work");
       attachedFiles = [];
       const note = $("repairAttached"); if (note) note.textContent = "";
@@ -1185,14 +1259,16 @@ function bind(): void {
     const prof = activeProfile();
     const log = await getLog(key);
     const cfg = runtimeCfg(prof);
-    const tab = await activeTab();
+    const { tab, ready } = await ensureForActiveTab();
     let snapshot: unknown = null;
     let snapErr: string | null = null;
-    if (tab.id != null) {
+    if (tab.id == null) {
+      snapErr = t("repair.noTab", lang);
+    } else if (!ready) {
+      snapErr = t("status.notInjected", lang);
+    } else {
       try { snapshot = await sendToTab(tab.id, { type: "DOM_SNAPSHOT", cfg }); }
       catch (e) { snapErr = (e as Error).message; }
-    } else {
-      snapErr = t("repair.noTab", lang);
     }
     const counts = log.reduce<Record<string, number>>((a, e) => {
       a[e.level] = (a[e.level] || 0) + 1; return a;
@@ -1284,6 +1360,11 @@ async function init(): Promise<void> {
   installTooltips();
   await refreshOnboard(info);
   await refreshSiteAccess();
+  const pendingJob = await getActiveRepairJob();
+  if (pendingJob && resumeRepairPoll) {
+    switchTab("log");
+    void resumeRepairPoll(pendingJob);
+  }
 }
 
 void init();
