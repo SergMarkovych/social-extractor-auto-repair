@@ -3,7 +3,9 @@ import { defineConfig } from "wxt";
 // Single source of truth for the manifest. WXT generates MV3 output; never
 // hand-edit the build. Permissions are least-privilege: only what the code
 // actually calls. host_permissions are scoped to Facebook (the default site);
-// new sites are added via optional_host_permissions at runtime, not install.
+// new sites are granted at runtime via optional_host_permissions plus the
+// "scripting" permission — the background registers + injects a content script
+// per granted origin on user consent (see features/sites/site-access.ts).
 export default defineConfig({
   srcDir: "src",
   manifest: {
@@ -12,7 +14,7 @@ export default defineConfig({
       "Configurable profile-based collector with auto-resuming sessions. Personal analysis only.",
     version: "1.0.0",
     default_locale: "en",
-    permissions: ["storage", "tabs", "alarms", "notifications"],
+    permissions: ["storage", "tabs", "alarms", "notifications", "scripting"],
     host_permissions: [
       "https://www.facebook.com/*",
       "https://facebook.com/*",

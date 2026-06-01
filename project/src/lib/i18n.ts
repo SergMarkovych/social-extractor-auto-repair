@@ -426,6 +426,11 @@ export const MESSAGES: Record<Language, Record<string, string>> = {
     "repair.noTab": "No active site tab — page structure not attached.",
     "repair.packSavedWithSnapshot": "Pack saved (log: ${log}, structure attached).",
     "repair.packSaved": "Pack saved (log: ${log}). ${err}",
+
+    "site.enableBtn": "Enable on this site",
+    "site.enableHint": "This site needs one-time permission so the collector can run here. Facebook works out of the box; other sites you enable yourself.",
+    "site.enabled": "Enabled on this site. Try Test now.",
+    "site.denied": "Permission denied — can't run here.",
   },
   ru: {
     "btn.newProfile": "+ новый",
@@ -852,6 +857,11 @@ export const MESSAGES: Record<Language, Record<string, string>> = {
     "repair.noTab": "Нет активной вкладки сайта — структура страницы не приложена.",
     "repair.packSavedWithSnapshot": "Пакет сохранён (лог: ${log}, структура приложена).",
     "repair.packSaved": "Пакет сохранён (лог: ${log}). ${err}",
+
+    "site.enableBtn": "Включить на этом сайте",
+    "site.enableHint": "Этому сайту нужно одноразовое разрешение, чтобы сборщик мог работать здесь. Facebook работает сразу; остальные сайты включаешь сам.",
+    "site.enabled": "Сайт включён. Попробуй «Тест».",
+    "site.denied": "Разрешение отклонено — здесь работать нельзя.",
   },
 };
 

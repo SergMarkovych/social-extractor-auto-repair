@@ -121,6 +121,38 @@ async function detectHost(): Promise<void> {
 function activeProfile(): Profile {
   return state.profiles[state.activeProfile];
 }
+
+// --- per-site runtime access -----------------------------------------------
+function originPatternFor(tab: chrome.tabs.Tab): string | null {
+  try {
+    const u = new URL(tab.url || "");
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    return `${u.origin}/*`;
+  } catch {
+    return null;
+  }
+}
+function isFacebookOrigin(pattern: string): boolean {
+  return /:\/\/(www\.)?facebook\.com\//i.test(pattern);
+}
+async function refreshSiteAccess(): Promise<void> {
+  const btn = $("enableSite");
+  const hint = $("enableSiteHint");
+  const hide = () => {
+    if (btn) btn.style.display = "none";
+    if (hint) hint.style.display = "none";
+  };
+  if (!btn) return;
+  const tab = await activeTab();
+  const pattern = originPatternFor(tab);
+  if (!pattern || isFacebookOrigin(pattern)) { hide(); return; }
+  let granted = false;
+  try { granted = await chrome.permissions.contains({ origins: [pattern] }); } catch { granted = false; }
+  if (granted) { hide(); return; }
+  btn.textContent = t("site.enableBtn", lang);
+  btn.style.display = "";
+  if (hint) { hint.textContent = t("site.enableHint", lang); hint.style.display = ""; }
+}
 function runtimeCfg(p: Profile): RuntimeConfig {
   return { ...p, _key: p.key, _label: p.label };
 }
@@ -872,6 +904,7 @@ function switchTab(name: string): void {
   if (name === "debug") startDebugPolling();
   else stopDebugPolling();
   if (name === "admin") switchAdminSub("profiles");
+  if (name === "test") void refreshSiteAccess();
 }
 
 // --- wire up events ---------------------------------------------------------
@@ -947,6 +980,21 @@ function bind(): void {
     setStatus(sched.enabled
       ? t("schedule.saved.active", lang)
       : t("schedule.saved.disabled", lang));
+  });
+
+  $("enableSite")?.addEventListener("click", async () => {
+    const tab = await activeTab();
+    const pattern = originPatternFor(tab);
+    if (!pattern || tab.id == null) return;
+    const okGrant = await chrome.permissions.request({ origins: [pattern] });
+    if (!okGrant) {
+      setStatus(t("site.denied", lang));
+      return;
+    }
+    await send({ type: "ENABLE_SITE", origin: pattern, tabId: tab.id });
+    setStatus(t("site.enabled", lang));
+    await refreshSiteAccess();
+    void waitForContentScript();
   });
 
   $("test")?.addEventListener("click", async () => {
@@ -1235,6 +1283,7 @@ async function init(): Promise<void> {
   updateRiskWarning();
   installTooltips();
   await refreshOnboard(info);
+  await refreshSiteAccess();
 }
 
 void init();
