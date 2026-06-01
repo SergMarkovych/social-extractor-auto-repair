@@ -1,0 +1,69 @@
+// ============================================================================
+// Service worker entrypoint. Stateless and event-driven: runs migrations on
+// install, routes validated messages to the scheduler, re-arms the alarm.
+// ============================================================================
+
+import { defineBackground } from "wxt/sandbox";
+import { isTrustedMessage, type BackgroundMessage } from "../lib/messaging";
+import { migrate, getSchedulerState } from "../lib/storage";
+import {
+  ALARM,
+  startAuto,
+  stopAuto,
+  runSession,
+  onSessionDone,
+} from "../features/scheduler/scheduler";
+import {
+  reconcileSchedules,
+  isRecurringAlarm,
+  onRecurringAlarm,
+} from "../features/scheduler/recurring";
+
+export default defineBackground(() => {
+  chrome.runtime.onInstalled.addListener(() => {
+    void migrate().then(() => reconcileSchedules());
+  });
+  // also migrate + reconcile on cold start (SW wakes without onInstalled)
+  void migrate().then(() => reconcileSchedules());
+
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (!isTrustedMessage(msg, sender)) return false;
+    const m = msg as BackgroundMessage;
+    (async () => {
+      switch (m.type) {
+        case "AUTO_START":
+          await startAuto({
+            tabId: m.tabId,
+            cfg: m.cfg,
+            cutoff: m.cutoff,
+            maxSessionsPerDay: m.maxSessionsPerDay,
+            pauseMinMin: m.pauseMinMin,
+            pauseMaxMin: m.pauseMaxMin,
+          });
+          sendResponse({ ok: true });
+          break;
+        case "AUTO_STOP":
+          await stopAuto();
+          sendResponse({ ok: true });
+          break;
+        case "AUTO_STATUS":
+          sendResponse({ ok: true, state: await getSchedulerState() });
+          break;
+        case "SESSION_DONE":
+          await onSessionDone(m.reason, m.count);
+          sendResponse({ ok: true });
+          break;
+        case "RECONCILE_SCHEDULES":
+          await reconcileSchedules();
+          sendResponse({ ok: true });
+          break;
+      }
+    })();
+    return true;
+  });
+
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === ALARM) void runSession();
+    else if (isRecurringAlarm(alarm.name)) void onRecurringAlarm(alarm.name);
+  });
+});

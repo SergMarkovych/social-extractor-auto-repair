@@ -1,0 +1,9 @@
+node_modules/
+.output/
+.wxt/
+*.log
+
+# runtime repair artifacts — may contain DOM structure snapshots (privacy)
+incoming/*
+!incoming/README.md
+verdict_*.txt
