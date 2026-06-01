@@ -73,7 +73,54 @@ export function defaultSchedule(): ScheduleConfig {
   return { enabled: false, mode: "interval", everyHours: 4, dailyHour: 9, dailyMinute: 0, days: [] };
 }
 
-/** Build a fresh profile for a new site, autofilling host from a URL. */
+/** Per-site selector/button overrides merged over DEFAULT_CONFIG for a new profile. */
+type PresetConfig = Partial<
+  Pick<
+    RuntimeConfig,
+    | "postSelector"
+    | "authorSelector"
+    | "textSelector"
+    | "permalinkSelector"
+    | "timeSelector"
+    | "expandTexts"
+    | "moreCommentsTexts"
+    | "moreRepliesTexts"
+    | "blockedTexts"
+  >
+>;
+
+export interface SitePreset {
+  id: string;
+  hostPattern: RegExp;
+  config: PresetConfig;
+}
+
+/** Known sites. DEFAULT_CONFIG (Facebook) is the baseline; unmatched hosts fall back to it. */
+export const SITE_PRESETS: SitePreset[] = [
+  {
+    id: "habr",
+    hostPattern: /(^|\.)habr\.com$/i,
+    config: {
+      postSelector: "article",
+      authorSelector: 'a[href*="/users/"]',
+      textSelector: ".article-formatted-body",
+      permalinkSelector: 'a[href*="/articles/"]',
+      timeSelector: "time",
+      expandTexts: ["читать далее", "read more"],
+      moreCommentsTexts: ["комментари", "comment"],
+      moreRepliesTexts: ["ответ", "repl"],
+      blockedTexts: [],
+    },
+  },
+];
+
+/** Return the preset whose host pattern matches, or null to use DEFAULT_CONFIG. */
+export function presetForHost(host: string): SitePreset | null {
+  const h = (host || "").replace(/^www\./, "");
+  return SITE_PRESETS.find((p) => p.hostPattern.test(h)) ?? null;
+}
+
+/** Build a fresh profile for a new site, autofilling host + matching site preset. */
 export function makeProfile(label: string, url: string): Profile {
   let host = "";
   try {
@@ -83,8 +130,10 @@ export function makeProfile(label: string, url: string): Profile {
   }
   const key = (label || host || "site").replace(/[^\w.-]/g, "_").toLowerCase();
   const { fields: _ignore, ...rest } = DEFAULT_CONFIG;
+  const preset = presetForHost(host);
   return {
     ...rest,
+    ...(preset?.config ?? {}),
     key,
     label: label || host || "site",
     urlMatch: host,
