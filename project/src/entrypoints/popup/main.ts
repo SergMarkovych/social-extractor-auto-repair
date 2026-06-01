@@ -22,10 +22,15 @@ import {
   clearBuffer,
   clearLog,
   sanitize,
+  getLanguagePreference,
+  setLanguagePreference,
 } from "../../lib/storage";
 import { DEFAULT_CONFIG, HUMANITY_PRESETS, makeProfile, defaultSchedule } from "../../lib/config";
 import { HELP, RISK_NOTE, platformForHost } from "../../lib/popup-data";
 import { collectSystemMetrics, fmtBytes, type SystemMetrics } from "../../lib/system";
+import { t, type Language } from "../../lib/i18n";
+
+let lang: Language = "en";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T | null;
@@ -55,6 +60,33 @@ let debugTimer: ReturnType<typeof setInterval> | null = null;
 function setStatus(text: string): void {
   const el = $("status");
   if (el) el.textContent = text;
+}
+
+function applyStaticI18n(): void {
+  document.querySelectorAll<HTMLElement>("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (key) el.textContent = t(key, lang);
+  });
+  document.querySelectorAll<HTMLElement>("[data-i18n-placeholder]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-placeholder");
+    if (key) (el as HTMLInputElement | HTMLTextAreaElement).placeholder = t(key, lang);
+  });
+  document.querySelectorAll<HTMLElement>("[data-i18n-title]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-title");
+    if (key) el.title = t(key, lang);
+  });
+}
+
+function rerenderActiveTab(): void {
+  const active = document.querySelector<HTMLElement>(".tab.active")?.dataset.tab || "profile";
+  void refreshOnboard();
+  renderScheduleStatus(activeProfile()?.schedule || defaultSchedule());
+  installTooltips();
+  if (active === "admin") {
+    const sub = document.querySelector<HTMLElement>(".subtab.active")?.dataset.subtab || "profiles";
+    if (sub === "profiles") void renderAdmin();
+    else void renderSystem();
+  }
 }
 
 // --- the default Facebook profile (created on first run) -------------------
@@ -187,15 +219,16 @@ function syncScheduleUi(): void {
 function renderScheduleStatus(s: ScheduleConfig): void {
   const el = $("schedStatus");
   if (!el) return;
-  if (!s.enabled) { el.textContent = "Расписание выключено."; return; }
+  if (!s.enabled) { el.textContent = t("schedule.disabled", lang); return; }
   const when = s.mode === "interval"
-    ? `каждые ${s.everyHours} ч`
-    : `ежедневно в ${String(s.dailyHour).padStart(2, "0")}:${String(s.dailyMinute).padStart(2, "0")}`;
+    ? t("schedule.everyHours", lang, { hours: s.everyHours })
+    : t("schedule.dailyAt", lang, { time: `${String(s.dailyHour).padStart(2, "0")}:${String(s.dailyMinute).padStart(2, "0")}` });
+  const dayKeys = ["schedule.day.sun", "schedule.day.mon", "schedule.day.tue", "schedule.day.wed", "schedule.day.thu", "schedule.day.fri", "schedule.day.sat"];
   const days = (s.days && s.days.length)
-    ? " по дням: " + s.days.map((d) => ["Вс","Пн","Вт","Ср","Чт","Пт","Сб"][d]).join(",")
-    : " (каждый день)";
-  const next = s.nextRunAt ? ` Следующий: ${new Date(s.nextRunAt).toLocaleString()}.` : "";
-  el.textContent = `Включено: ${when}${days}.${next}`;
+    ? t("schedule.byDays", lang, { days: s.days.map((d) => t(dayKeys[d], lang)).join(",") })
+    : t("schedule.everyDay", lang);
+  const next = s.nextRunAt ? t("schedule.next", lang, { when: new Date(s.nextRunAt).toLocaleString() }) : "";
+  el.textContent = t("schedule.enabledStatus", lang, { when, days, next });
 }
 
 function profileFromForm(): Profile {
@@ -233,11 +266,11 @@ function isRisky(): string[] {
   const pauseMin = parseFloat(getVal("pauseMinMin")) || 60;
   const maxPerDay = parseFloat(getVal("maxSessionsPerDay")) || 8;
   const reasons: string[] = [];
-  if (getVal("humanity") === "fast") reasons.push("выбран пресет «Быстрый»");
-  if (minStep && minStep < 5000) reasons.push(`задержка ${minStep}мс ниже безопасной (5000)`);
-  if (sess && sess > 30) reasons.push(`лимит сессии ${sess} мин велик`);
-  if (pauseMin && pauseMin < 30) reasons.push(`пауза между сессиями ${pauseMin} мин мала`);
-  if (maxPerDay && maxPerDay > 12) reasons.push(`${maxPerDay} сессий/сутки — много`);
+  if (getVal("humanity") === "fast") reasons.push(t("risk.reason.fast", lang));
+  if (minStep && minStep < 5000) reasons.push(t("risk.reason.minStep", lang, { minStep }));
+  if (sess && sess > 30) reasons.push(t("risk.reason.session", lang, { sess }));
+  if (pauseMin && pauseMin < 30) reasons.push(t("risk.reason.pause", lang, { pause: pauseMin }));
+  if (maxPerDay && maxPerDay > 12) reasons.push(t("risk.reason.perDay", lang, { perDay: maxPerDay }));
   return reasons;
 }
 function updateRiskWarning(): void {
@@ -249,13 +282,13 @@ function updateRiskWarning(): void {
     box.textContent = "";
     return;
   }
-  const p = platformForHost(currentHost);
+  const p = platformForHost(currentHost, lang);
   const lines = [
-    `⚠️ ВЫ ОСЛАБЛЯЕТЕ БЕЗОПАСНЫЙ РЕЖИМ (${reasons.join("; ")}).`,
-    `Последствия для ${p.label}:`,
+    t("risk.warnHeader", lang, { reasons: reasons.join("; ") }),
+    t("risk.consequencesFor", lang, { label: p.label }),
     ...p.items.map((i) => "  • " + i),
     "",
-    RISK_NOTE,
+    RISK_NOTE[lang],
   ];
   box.textContent = lines.join("\n");
   box.style.display = "block";
@@ -263,12 +296,12 @@ function updateRiskWarning(): void {
 function confirmIfRisky(): boolean {
   const reasons = isRisky();
   if (!reasons.length) return true;
-  const p = platformForHost(currentHost);
+  const p = platformForHost(currentHost, lang);
   const msg =
-    `ВНИМАНИЕ: ослаблен безопасный режим (${reasons.join("; ")}).\n\n` +
-    `Возможные последствия для ${p.label}:\n` +
+    t("risk.confirmHeader", lang, { reasons: reasons.join("; ") }) + "\n\n" +
+    t("risk.confirmConsequences", lang, { label: p.label }) + "\n" +
     p.items.map((i) => "• " + i).join("\n") +
-    `\n\n${RISK_NOTE}\n\nПродолжить на свой риск?`;
+    `\n\n${RISK_NOTE[lang]}\n\n` + t("risk.confirmContinue", lang);
   return confirm(msg);
 }
 
@@ -299,22 +332,23 @@ function renderOnboard(info: { matched: number; ambiguous: boolean }): void {
   box.textContent = "";
 
   if (info.matched === 0) {
-    box.textContent = "🆕 Новый сайт. Шаг 1: нажмите «+ новый» вверху — хост подставится сам. Затем вкладка «Тест» → «Старт».";
+    box.textContent = t("onboard.newSite", lang);
     box.style.background = "#fff7e6";
     box.style.borderColor = "#ffd591";
     return;
   }
 
+  const label = prof.label || state.activeProfile;
   const parts: string[] = [];
   parts.push(
     info.ambiguous
-      ? `🔎 Совпало профилей: ${info.matched}. Активен «${prof.label || state.activeProfile}» (самый точный).`
-      : `✅ Профиль «${prof.label || state.activeProfile}» подтянут для этого сайта.`,
+      ? t("onboard.matchedAmbiguous", lang, { matched: info.matched, label })
+      : t("onboard.matchedOne", lang, { label }),
   );
-  if (!tested) parts.push("▶ Шаг: «Тест» — проверьте селекторы и выберите поля, потом «Старт».");
-  else if (!fieldsChosen) parts.push(`▶ Тест пройден ${prof.lastTestOk}. Шаг: отметьте поля (карта полей), затем «Сбор».`);
-  else if (bufferCountForActive > 0) parts.push(`▶ Готово. ⚠ В буфере уже ${bufferCountForActive} постов — «Старт» продолжит, «Очистить буфер» начнёт заново.`);
-  else parts.push("▶ Готово к сбору. Вкладка «Сбор» → «Старт» или «Старт АВТО».");
+  if (!tested) parts.push(t("onboard.stepTest", lang));
+  else if (!fieldsChosen) parts.push(t("onboard.stepFields", lang, { date: prof.lastTestOk || "" }));
+  else if (bufferCountForActive > 0) parts.push(t("onboard.stepBuffer", lang, { count: bufferCountForActive }));
+  else parts.push(t("onboard.stepReady", lang));
   box.textContent = parts.join(" ");
   box.style.background = "#eef4ff";
   box.style.borderColor = "#cfe0ff";
@@ -338,7 +372,7 @@ async function autoMatchProfile(): Promise<{ matched: number; ambiguous: boolean
 
 // --- tooltips ---------------------------------------------------------------
 function installTooltips(): void {
-  for (const [id, text] of Object.entries(HELP)) {
+  for (const [id, text] of Object.entries(HELP[lang])) {
     const el = $(id);
     if (!el) continue;
     el.title = text;
@@ -359,28 +393,28 @@ function installTooltips(): void {
 
 // --- test + field map -------------------------------------------------------
 function renderReport(r: TestReport | undefined): string {
-  if (!r || (!r.ok && !r.errors)) return "Нет ответа от страницы. Открыта ли она и совпадает ли с профилем?";
-  const lines: string[] = [`ВЕРДИКТ: ${r.verdict}`, ""];
+  if (!r || (!r.ok && !r.errors)) return t("report.noResponse", lang);
+  const lines: string[] = [t("report.verdict", lang, { verdict: r.verdict || "" }), ""];
   if (r.errors.length) {
-    lines.push("❌ ОШИБКИ:");
+    lines.push(t("report.errors", lang));
     r.errors.forEach((e) => lines.push("  • " + e));
     lines.push("");
   }
   if (r.warnings.length) {
-    lines.push("⚠️ ПРЕДУПРЕЖДЕНИЯ:");
+    lines.push(t("report.warnings", lang));
     r.warnings.forEach((w) => lines.push("  • " + w));
     lines.push("");
   }
   if (r.samples?.length) {
-    lines.push("🔍 ПРИМЕРЫ (первые посты):");
+    lines.push(t("report.samples", lang));
     r.samples.forEach((s) => {
-      lines.push(`  Пост ${s.index}: автор=${s.author}`);
-      lines.push(`    текст: ${s.textPreview}`);
-      lines.push(`    дата: ${s.timeLabel} → ${s.tsParsed} | комментариев: ${s.commentsFound}`);
+      lines.push(t("report.samplePost", lang, { index: s.index, author: s.author }));
+      lines.push(t("report.sampleText", lang, { text: s.textPreview }));
+      lines.push(t("report.sampleMeta", lang, { label: s.timeLabel, ts: s.tsParsed, comments: s.commentsFound }));
     });
     lines.push("");
   }
-  lines.push("ℹ️ ДЕТАЛИ:");
+  lines.push(t("report.details", lang));
   r.info.forEach((i) => lines.push("  • " + i));
   return lines.join("\n");
 }
@@ -390,14 +424,14 @@ function renderFieldMap(map: FieldMapResult | undefined): void {
   if (!box) return;
   box.textContent = "";
   if (!map || !map.fields) {
-    box.textContent = "Нет данных. Открыта ли нужная страница?";
+    box.textContent = t("fieldmap.noData", lang);
     return;
   }
   const hdr = document.createElement("div");
   hdr.className = "fldhdr";
   const span = document.createElement("span");
   span.className = "small";
-  span.textContent = `Постов на странице: ${map.postsOnPage}, оценка по ${map.postsSampled}. * = обязательное.`;
+  span.textContent = t("fieldmap.summary", lang, { onPage: map.postsOnPage, sampled: map.postsSampled });
   hdr.appendChild(span);
   box.appendChild(hdr);
 
@@ -416,11 +450,11 @@ function renderFieldMap(map: FieldMapResult | undefined): void {
     row.appendChild(name);
     const meta = document.createElement("span");
     meta.className = "meta";
-    meta.textContent = `${f.desc} — пример: ${f.example}`;
+    meta.textContent = t("fieldmap.example", lang, { desc: f.desc, example: f.example });
     row.appendChild(meta);
     const rate = document.createElement("span");
     rate.className = "rate";
-    rate.textContent = f.available ? f.fillRate + "%" : "нет";
+    rate.textContent = f.available ? f.fillRate + "%" : t("fieldmap.unavailable", lang);
     row.appendChild(rate);
     box.appendChild(row);
   });
@@ -428,10 +462,10 @@ function renderFieldMap(map: FieldMapResult | undefined): void {
   const ctrl = document.createElement("div");
   ctrl.className = "fldhdr";
   const refresh = document.createElement("button");
-  refresh.textContent = "🔄 Обновить";
+  refresh.textContent = t("btn.refreshFieldMap", lang);
   refresh.onclick = runFieldMap;
   const saveSel = document.createElement("button");
-  saveSel.textContent = "💾 Сохранить выбор";
+  saveSel.textContent = t("btn.saveSelection", lang);
   saveSel.onclick = saveFieldSelection;
   ctrl.append(refresh, saveSel);
   box.appendChild(ctrl);
@@ -439,17 +473,17 @@ function renderFieldMap(map: FieldMapResult | undefined): void {
 
 async function sendTest(cfg: RuntimeConfig): Promise<TestReport | undefined> {
   const tab = await activeTab();
-  return tab.id != null ? sendToTab(tab.id, { type: "TEST", cfg }) : undefined;
+  return tab.id != null ? sendToTab(tab.id, { type: "TEST", cfg, lang }) : undefined;
 }
 
 async function runFieldMap(): Promise<void> {
   state.profiles[state.activeProfile] = profileFromForm();
   const cfg = runtimeCfg(activeProfile());
-  setStatus("Сканирую видимые посты…");
+  setStatus(t("status.scanning", lang));
   const tab = await activeTab();
-  const map = tab.id != null ? await sendToTab(tab.id, { type: "FIELD_MAP", cfg }) : undefined;
+  const map = tab.id != null ? await sendToTab(tab.id, { type: "FIELD_MAP", cfg, lang }) : undefined;
   renderFieldMap(map);
-  setStatus(map?.fields ? "Карта полей обновлена. Отметьте нужные и сохраните." : "Нет ответа.");
+  setStatus(map?.fields ? t("status.fieldMapUpdated", lang) : t("status.fieldMapNoResponse", lang));
 }
 async function saveFieldSelection(): Promise<void> {
   const boxes = document.querySelectorAll<HTMLInputElement>('#fields input[type=checkbox]');
@@ -461,7 +495,7 @@ async function saveFieldSelection(): Promise<void> {
   await persist();
   const tab = await activeTab();
   if (tab.id != null) await sendToTab(tab.id, { type: "SET_FIELDS", fields });
-  setStatus("Выбор полей сохранён в профиль и применён.");
+  setStatus(t("status.fieldMapSaved", lang));
   await refreshOnboard();
 }
 
@@ -504,7 +538,7 @@ async function renderAdmin(): Promise<void> {
     statsByKey[k] = s;
     totalPosts += s.posts;
   }
-  summary.textContent = `Профилей: ${keys.length} | суммарно постов в буферах: ${totalPosts}`;
+  summary.textContent = t("admin.summary", lang, { count: keys.length, posts: totalPosts });
 
   for (const key of keys) {
     const p = state.profiles[key];
@@ -517,17 +551,17 @@ async function renderAdmin(): Promise<void> {
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.checked = true;
-    cb.title = "Открыть сайт → авто-тест → если ОК, начать сбор";
+    cb.title = t("admin.cbTitle", lang);
     const nm = document.createElement("span");
     nm.className = "nm";
     nm.textContent = (p.label || key) + " ";
     const small = document.createElement("small");
     small.textContent = p.urlMatch || "";
     nm.appendChild(small);
-    nm.title = "Нажмите, чтобы раскрыть статистику";
+    nm.title = t("admin.nmTitle", lang);
     const openBtn = document.createElement("button");
     openBtn.className = "open primary";
-    openBtn.textContent = "Открыть ▶";
+    openBtn.textContent = t("admin.openBtn", lang);
     head.append(cb, nm, openBtn);
     card.appendChild(head);
 
@@ -535,7 +569,7 @@ async function renderAdmin(): Promise<void> {
     stats.className = "stats";
     const fieldsList = p.fields && Object.keys(p.fields).length
       ? Object.keys(p.fields).filter((f) => (p.fields as Record<string, boolean>)[f]).join(", ")
-      : "(по умолчанию)";
+      : t("admin.fieldsDefault", lang);
     // safe DOM: build each line as text
     const addLine = (label: string, value: string) => {
       const div = document.createElement("div");
@@ -544,17 +578,17 @@ async function renderAdmin(): Promise<void> {
       div.append(document.createTextNode(label + " "), b);
       stats.appendChild(div);
     };
-    addLine("Постов в буфере:", String(s.posts));
-    addLine("Тест:", p.lastTestOk ? "✅ " + p.lastTestOk : "❌ не пройден");
-    addLine("Лог:", `${s.logN} записей (❌ ${s.errors}, ⚠️ ${s.warns})`);
-    addLine("Пресет:", `${p.humanity || "—"} | лимит сессии: ${p.sessionLimitMin || "—"} мин`);
-    addLine("Поля:", fieldsList);
-    addLine("homeUrl:", p.homeUrl || "(не задан)");
+    addLine(t("admin.line.posts", lang), String(s.posts));
+    addLine(t("admin.line.test", lang), p.lastTestOk ? t("admin.testPassed", lang, { date: p.lastTestOk }) : t("admin.testFailed", lang));
+    addLine(t("admin.line.log", lang), t("admin.logStats", lang, { n: s.logN, errors: s.errors, warns: s.warns }));
+    addLine(t("admin.line.preset", lang), t("admin.presetLine", lang, { preset: p.humanity || t("admin.dash", lang), limit: p.sessionLimitMin || t("admin.dash", lang) }));
+    addLine(t("admin.line.fields", lang), fieldsList);
+    addLine(t("admin.line.homeUrl", lang), p.homeUrl || t("admin.homeUrlUnset", lang));
     card.appendChild(stats);
 
     const acts = document.createElement("div");
     acts.className = "acts";
-    acts.appendChild(mkBtn("Сделать активным", async () => {
+    acts.appendChild(mkBtn(t("admin.makeActive", lang), async () => {
       state.activeProfile = key;
       await persist();
       fillProfileSelect();
@@ -563,18 +597,18 @@ async function renderAdmin(): Promise<void> {
       switchTab("profile");
       await refreshOnboard();
     }));
-    acts.appendChild(mkBtn("Экспорт", async () => {
+    acts.appendChild(mkBtn(t("admin.export", lang), async () => {
       const tab = await activeTab();
       if (tab.id != null) await sendToTab(tab.id, { type: "EXPORT" });
-      setStatus("Экспорт запрошен (нужна открытая вкладка сайта).");
+      setStatus(t("admin.exportRequested", lang));
     }));
-    acts.appendChild(mkBtn("Очистить буфер", async () => {
-      if (!confirm(`Очистить буфер профиля «${p.label || key}» (${s.posts} постов)?`)) return;
+    acts.appendChild(mkBtn(t("admin.clearBuffer", lang), async () => {
+      if (!confirm(t("admin.confirmClearBuffer", lang, { label: p.label || key, count: s.posts }))) return;
       await clearBuffer(key);
       await renderAdmin();
     }, "danger"));
-    acts.appendChild(mkBtn("Удалить профиль", async () => {
-      if (!confirm(`Удалить профиль «${p.label || key}» вместе с буфером и логом? Необратимо.`)) return;
+    acts.appendChild(mkBtn(t("admin.deleteProfile", lang), async () => {
+      if (!confirm(t("admin.confirmDeleteProfile", lang, { label: p.label || key }))) return;
       await clearBuffer(key);
       await clearLog(key);
       delete state.profiles[key];
@@ -617,21 +651,21 @@ function sysGroup(parent: HTMLElement, title: string): HTMLElement {
 function renderSystemMetrics(panel: HTMLElement, m: SystemMetrics): void {
   panel.textContent = "";
 
-  const build = sysGroup(panel, "Сборка");
-  sysRow(build, "Название", m.name);
-  sysRow(build, "Версия", "v" + m.version);
+  const build = sysGroup(panel, t("sys.group.build", lang));
+  sysRow(build, t("sys.name", lang), m.name);
+  sysRow(build, t("sys.version", lang), "v" + m.version);
   sysRow(
     build,
-    "Схема данных",
+    t("sys.schema", lang),
     `v${m.schemaVersionStored} / v${m.schemaVersionCurrent}`,
     m.schemaOk ? "ok" : "warn",
   );
 
-  const storage = sysGroup(panel, "Хранилище");
-  sysRow(storage, "Занято", fmtBytes(m.bytesUsed));
-  sysRow(storage, "Квота (≈)", fmtBytes(m.quotaBytes));
+  const storage = sysGroup(panel, t("sys.group.storage", lang));
+  sysRow(storage, t("sys.used", lang), fmtBytes(m.bytesUsed));
+  sysRow(storage, t("sys.quota", lang), fmtBytes(m.quotaBytes));
   if (m.storagePct >= 0) {
-    sysRow(storage, "Использовано", m.storagePct.toFixed(1) + "%", m.storagePct > 80 ? "warn" : undefined);
+    sysRow(storage, t("sys.usedPct", lang), m.storagePct.toFixed(1) + "%", m.storagePct > 80 ? "warn" : undefined);
     const bar = document.createElement("div");
     bar.className = "sysbar";
     const fill = document.createElement("span");
@@ -640,42 +674,42 @@ function renderSystemMetrics(panel: HTMLElement, m: SystemMetrics): void {
     bar.appendChild(fill);
     storage.appendChild(bar);
   }
-  sysRow(storage, "Ключей в storage", String(m.keyCount));
+  sysRow(storage, t("sys.keyCount", lang), String(m.keyCount));
 
-  const data = sysGroup(panel, "Данные");
-  sysRow(data, "Профилей", String(m.profileCount));
-  sysRow(data, "Протестировано", `${m.testedCount} / ${m.profileCount}`);
-  sysRow(data, "Постов в буферах", String(m.totalPosts));
+  const data = sysGroup(panel, t("sys.group.data", lang));
+  sysRow(data, t("sys.profiles", lang), String(m.profileCount));
+  sysRow(data, t("sys.tested", lang), `${m.testedCount} / ${m.profileCount}`);
+  sysRow(data, t("sys.postsInBuffers", lang), String(m.totalPosts));
   if (m.biggestProfile) {
-    sysRow(data, "Крупнейший профиль", `${m.biggestProfile.label} (${m.biggestProfile.posts})`);
+    sysRow(data, t("sys.biggestProfile", lang), t("sys.biggestProfileVal", lang, { label: m.biggestProfile.label, posts: m.biggestProfile.posts }));
   }
-  sysRow(data, "Записей в логах", String(m.totalLogEntries));
-  sysRow(data, "Ошибок / предупр.", `${m.totalErrors} / ${m.totalWarns}`, m.totalErrors > 0 ? "warn" : undefined);
+  sysRow(data, t("sys.logEntries", lang), String(m.totalLogEntries));
+  sysRow(data, t("sys.errorsWarns", lang), `${m.totalErrors} / ${m.totalWarns}`, m.totalErrors > 0 ? "warn" : undefined);
 
-  const sched = sysGroup(panel, "Планировщик (авто-режим)");
+  const sched = sysGroup(panel, t("sys.group.scheduler", lang));
   if (m.scheduler) {
     const s = m.scheduler;
-    sysRow(sched, "Статус", s.active ? "▶ активен" : "■ остановлен", s.active ? "ok" : undefined);
-    sysRow(sched, "Профиль", s.cfg?.label || s.cfg?.key || "—");
-    sysRow(sched, "Сессий сегодня", `${s.sessionsToday} / ${s.maxSessionsPerDay}`);
-    sysRow(sched, "Пауза между сессиями", `${s.pauseMinMin}–${s.pauseMaxMin} мин`);
-    sysRow(sched, "Дата отсечки", s.cutoff || "(не задана)");
-    if (s.lastReason) sysRow(sched, "Причина последней остановки", s.lastReason);
-    if (s.startedAt) sysRow(sched, "Запущен", new Date(s.startedAt).toLocaleString());
+    sysRow(sched, t("sys.schedStatus", lang), s.active ? t("sys.schedActive", lang) : t("sys.schedStopped", lang), s.active ? "ok" : undefined);
+    sysRow(sched, t("sys.schedProfile", lang), s.cfg?.label || s.cfg?.key || t("admin.dash", lang));
+    sysRow(sched, t("sys.sessionsToday", lang), `${s.sessionsToday} / ${s.maxSessionsPerDay}`);
+    sysRow(sched, t("sys.pauseBetween", lang), t("sys.pauseMins", lang, { min: s.pauseMinMin, max: s.pauseMaxMin }));
+    sysRow(sched, t("sys.cutoffDate", lang), s.cutoff || t("sys.cutoffUnset", lang));
+    if (s.lastReason) sysRow(sched, t("sys.lastStopReason", lang), s.lastReason);
+    if (s.startedAt) sysRow(sched, t("sys.startedAt", lang), new Date(s.startedAt).toLocaleString());
   } else {
-    sysRow(sched, "Статус", "не запускался");
+    sysRow(sched, t("sys.schedStatus", lang), t("sys.schedNotRun", lang));
   }
 
-  const env = sysGroup(panel, "Окружение");
-  sysRow(env, "Браузер", m.browser);
-  sysRow(env, "Платформа", m.platform);
-  sysRow(env, "Язык", m.language);
-  sysRow(env, "Сеть", m.online ? "online" : "offline", m.online ? "ok" : "warn");
+  const env = sysGroup(panel, t("sys.group.environment", lang));
+  sysRow(env, t("sys.browser", lang), m.browser);
+  sysRow(env, t("sys.platform", lang), m.platform);
+  sysRow(env, t("sys.language", lang), m.language);
+  sysRow(env, t("sys.network", lang), m.online ? t("sys.online", lang) : t("sys.offline", lang), m.online ? "ok" : "warn");
 
   const ctrl = document.createElement("div");
   ctrl.className = "fldhdr";
   const refresh = document.createElement("button");
-  refresh.textContent = "🔄 Обновить метрики";
+  refresh.textContent = t("btn.refreshMetrics", lang);
   refresh.onclick = () => void renderSystem();
   ctrl.appendChild(refresh);
   panel.appendChild(ctrl);
@@ -683,19 +717,19 @@ function renderSystemMetrics(panel: HTMLElement, m: SystemMetrics): void {
   const ts = document.createElement("div");
   ts.className = "small";
   ts.style.marginTop = "6px";
-  ts.textContent = "Снято: " + new Date(m.generatedAt).toLocaleTimeString();
+  ts.textContent = t("sys.snapshotAt", lang, { time: new Date(m.generatedAt).toLocaleTimeString() });
   panel.appendChild(ts);
 }
 
 async function renderSystem(): Promise<void> {
   const panel = $("systemPanel");
   if (!panel) return;
-  panel.textContent = "Собираю метрики…";
+  panel.textContent = t("sys.collecting", lang);
   try {
     const m = await collectSystemMetrics();
     renderSystemMetrics(panel, m);
   } catch {
-    panel.textContent = "Не удалось собрать метрики.";
+    panel.textContent = t("sys.collectFailed", lang);
   }
 }
 
@@ -725,7 +759,7 @@ async function waitForContentScript(maxMs = 15000): Promise<boolean> {
 async function openAndMaybeStart(key: string, startAfter: boolean): Promise<void> {
   const p = state.profiles[key];
   if (!p.homeUrl) {
-    setStatus("У профиля не задан homeUrl. Откройте сайт вручную и пересохраните профиль.");
+    setStatus(t("open.noHomeUrl", lang));
     return;
   }
   const tab = await activeTab();
@@ -736,15 +770,15 @@ async function openAndMaybeStart(key: string, startAfter: boolean): Promise<void
   formFromProfile(p);
 
   if (!startAfter) {
-    setStatus("Сайт открыт. Профиль активирован — запустите сбор вручную.");
+    setStatus(t("open.activated", lang));
     return;
   }
-  setStatus("Открываю сайт, жду загрузку страницы…");
+  setStatus(t("open.loading", lang));
   if (!(await waitForContentScript())) {
-    setStatus("Страница не ответила вовремя. Дождитесь загрузки и запустите вручную.");
+    setStatus(t("open.noPageResponse", lang));
     return;
   }
-  setStatus("Страница готова. Проверяю селекторы (тест)…");
+  setStatus(t("open.pageReady", lang));
   const test = await sendTest(runtimeCfg({ ...p, key }));
   if (test?.ok) state.profiles[key].lastTestOk = new Date().toISOString().slice(0, 10);
   else delete state.profiles[key].lastTestOk;
@@ -752,52 +786,62 @@ async function openAndMaybeStart(key: string, startAfter: boolean): Promise<void
 
   if (!test?.ok) {
     switchTab("test");
-    setStatus("❌ Тест не пройден — сбор не запущен.\n\n" + renderReport(test));
+    setStatus(t("open.testFailed", lang, { report: renderReport(test) }));
     return;
   }
   if ((p.humanity === "fast" || (p.minStep && p.minStep < 5000)) &&
-      !confirm("Тест пройден ✅, но настройки рискованны (быстрый режим/малые задержки). Запустить сбор?")) {
+      !confirm(t("open.confirmRisky", lang))) {
     switchTab("settings");
-    setStatus("Тест пройден. Поправьте настройки и запустите вручную на вкладке «Сбор».");
+    setStatus(t("open.fixSettings", lang));
     return;
   }
-  setStatus("Тест пройден ✅. Запускаю сбор…");
-  const t = await activeTab();
-  if (t.id != null) await sendToTab(t.id, { type: "START", cutoff: p.homeUrl ? null : null, cfg: runtimeCfg({ ...p, key }), auto: false });
-  setStatus("Сбор идёт. Не закрывайте вкладку.");
+  setStatus(t("open.starting", lang));
+  const tb = await activeTab();
+  if (tb.id != null) await sendToTab(tb.id, { type: "START", cutoff: p.homeUrl ? null : null, cfg: runtimeCfg({ ...p, key }), auto: false });
+  setStatus(t("open.collecting", lang));
 }
 
 // --- debug ------------------------------------------------------------------
 function fmtMs(ms: number | null): string {
-  if (ms == null) return "—";
+  if (ms == null) return t("debug.dash", lang);
   const s = Math.round(ms / 1000);
-  return s < 60 ? s + "с" : Math.floor(s / 60) + "м " + (s % 60) + "с";
+  return s < 60 ? t("debug.secs", lang, { s }) : t("debug.minssecs", lang, { m: Math.floor(s / 60), s: s % 60 });
+}
+function logLine(e: { code?: string; params?: Record<string, string | number>; msg?: string }): string {
+  return e.code ? t(e.code, lang, e.params) : (e.msg || "");
 }
 function renderDebug(d: Record<string, unknown> | undefined): string {
-  if (!d || !d.ok) return "Нет ответа от страницы. Открыта ли нужная вкладка браузера?";
+  if (!d || !d.ok) return t("debug.noResponse", lang);
   const g = (k: string) => d[k] as never;
+  const dash = t("debug.dash", lang);
   const L: string[] = [];
-  L.push(`СОСТОЯНИЕ: ${d.running ? "▶ идёт сбор" : "■ остановлено"}${d.autoMode ? " (авто)" : ""}`);
-  L.push(`статус: ${d.status || "—"}`);
-  if (d.endReason) L.push(`причина последней остановки: ${d.endReason}`);
-  L.push("", `профиль: ${d.profile}`);
-  L.push(`всего в буфере: ${d.total} | за эту сессию: +${d.sessionGained}`);
-  L.push(`дата отсечки: ${d.cutoff || "(не задана)"}`, "");
-  L.push(`постов на странице сейчас: ${d.postsOnPage}`);
-  L.push(`пустых подряд: ${d.emptyStreak ?? 0}/${d.maxEmptyStreak ?? "—"} | ошибок подряд: ${d.errorStreak ?? 0}/${d.maxErrorStreak ?? "—"}`);
-  L.push(`кликов «развернуть/ещё»: ${d.expandClicks}`);
-  L.push(`высота страницы: ${d.pageHeight}px`);
-  L.push(`до следующего шага: ${fmtMs(g("nextActionInMs"))}`);
-  if (d.sessionElapsedMs != null) L.push(`сессия идёт: ${fmtMs(g("sessionElapsedMs"))} / лимит ${fmtMs(g("sessionLimitMs"))}`);
-  L.push("", `последний пост: ${d.lastPostAuthor || "—"}`);
-  if (d.lastPostPreview) L.push(`  «${d.lastPostPreview}…»`);
-  L.push("", "── ЛОГ (последние) ──");
-  const tail = (d.logTail as { level: string; t: string; where: string; msg: string }[]) || [];
+  L.push(t("debug.state", lang, {
+    state: d.running ? t("debug.collecting", lang) : t("debug.stopped", lang),
+    auto: d.autoMode ? t("debug.auto", lang) : "",
+  }));
+  L.push(t("debug.statusLine", lang, { status: t(String(d.status || ""), lang) || dash }));
+  if (d.endReason) L.push(t("debug.endReason", lang, { reason: String(d.endReason) }));
+  L.push("", t("debug.profile", lang, { profile: String(d.profile) }));
+  L.push(t("debug.bufferLine", lang, { total: String(d.total), gained: String(d.sessionGained) }));
+  L.push(t("debug.cutoffLine", lang, { cutoff: (d.cutoff as string) || t("debug.unset", lang) }), "");
+  L.push(t("debug.postsOnPage", lang, { count: String(d.postsOnPage) }));
+  L.push(t("debug.streaks", lang, {
+    empty: String(d.emptyStreak ?? 0), maxEmpty: String(d.maxEmptyStreak ?? dash),
+    error: String(d.errorStreak ?? 0), maxError: String(d.maxErrorStreak ?? dash),
+  }));
+  L.push(t("debug.expandClicks", lang, { clicks: String(d.expandClicks) }));
+  L.push(t("debug.pageHeight", lang, { height: String(d.pageHeight) }));
+  L.push(t("debug.nextStep", lang, { ms: fmtMs(g("nextActionInMs")) }));
+  if (d.sessionElapsedMs != null) L.push(t("debug.sessionElapsed", lang, { elapsed: fmtMs(g("sessionElapsedMs")), limit: fmtMs(g("sessionLimitMs")) }));
+  L.push("", t("debug.lastPost", lang, { author: t(String(d.lastPostAuthor || ""), lang) || dash }));
+  if (d.lastPostPreview) L.push(t("debug.lastPostPreview", lang, { preview: String(d.lastPostPreview) }));
+  L.push("", t("debug.logHeader", lang));
+  const tail = (d.logTail as { level: string; t: string; where: string; msg: string; code?: string; params?: Record<string, string | number> }[]) || [];
   tail.forEach((e) => {
     const icon = e.level === "error" ? "❌" : e.level === "warn" ? "⚠️" : "·";
-    L.push(`${icon} ${(e.t || "").slice(11, 19)} ${e.where}: ${e.msg}`);
+    L.push(`${icon} ${(e.t || "").slice(11, 19)} ${e.where}: ${logLine(e)}`);
   });
-  if (!tail.length) L.push("(лог пуст)");
+  if (!tail.length) L.push(t("debug.logEmpty", lang));
   return L.join("\n");
 }
 async function pollDebug(): Promise<void> {
@@ -842,13 +886,20 @@ function bind(): void {
   $("humanity")?.addEventListener("change", (e) =>
     applyPresetToForm((e.target as HTMLSelectElement).value),
   );
+  $("language")?.addEventListener("change", async (e) => {
+    lang = (e.target as HTMLSelectElement).value as Language;
+    await setLanguagePreference(lang);
+    applyStaticI18n();
+    updateRiskWarning();
+    rerenderActiveTab();
+  });
   ["minStep", "maxStep", "sessionLimitMin", "pauseMinMin", "pauseMaxMin", "maxSessionsPerDay"].forEach(
     (id) => $(id)?.addEventListener("input", updateRiskWarning),
   );
 
   $("newProfile")?.addEventListener("click", async () => {
     const suggested = (currentHost || "site").replace(/[^\w.-]/g, "_") + "_" + Date.now().toString(36).slice(-3);
-    const name = prompt("Ключ нового профиля (латиницей, без пробелов):", suggested);
+    const name = prompt(t("status.newProfilePrompt", lang), suggested);
     if (!name) return;
     const base = makeProfile(currentHost || name, currentUrl || "");
     base.key = name;
@@ -859,13 +910,13 @@ function bind(): void {
     formFromProfile(base);
     switchTab("profile");
     await refreshOnboard({ matched: 1, ambiguous: false });
-    setStatus("Профиль создан. Проверьте имя/URL, сохраните, затем вкладка «Тест».");
+    setStatus(t("status.profileCreated", lang));
   });
 
   const saveHandler = async () => {
     state.profiles[state.activeProfile] = profileFromForm();
     await persist();
-    setStatus("Профиль сохранён: " + state.activeProfile);
+    setStatus(t("status.profileSaved", lang, { key: state.activeProfile }));
   };
   $("save")?.addEventListener("click", saveHandler);
   $("saveSettings")?.addEventListener("click", saveHandler);
@@ -894,13 +945,13 @@ function bind(): void {
       renderScheduleStatus(sched);
     }
     setStatus(sched.enabled
-      ? "Расписание сохранено и активно."
-      : "Расписание сохранено (выключено).");
+      ? t("schedule.saved.active", lang)
+      : t("schedule.saved.disabled", lang));
   });
 
   $("test")?.addEventListener("click", async () => {
     state.profiles[state.activeProfile] = profileFromForm();
-    setStatus("Проверяю…");
+    setStatus(t("status.testing", lang));
     const r = await sendTest(runtimeCfg(activeProfile()));
     setStatus(renderReport(r));
     if (r?.ok) state.profiles[state.activeProfile].lastTestOk = new Date().toISOString().slice(0, 10);
@@ -912,12 +963,12 @@ function bind(): void {
 
   $("start")?.addEventListener("click", async () => {
     if (!activeProfile().lastTestOk &&
-        !confirm("Профиль не тестировался — сбор может быть пустым. Запустить?")) {
+        !confirm(t("status.confirmUntested", lang))) {
       switchTab("test");
       return;
     }
     if (!confirmIfRisky()) {
-      setStatus("Запуск отменён. Снизьте настройки для безопасности.");
+      setStatus(t("status.confirmRiskyCancel", lang));
       return;
     }
     state.profiles[state.activeProfile] = profileFromForm();
@@ -927,29 +978,35 @@ function bind(): void {
     const tab = await activeTab();
     const r = tab.id != null ? await sendToTab(tab.id, { type: "START", cutoff, cfg, auto: false }) : undefined;
     setStatus(r?.ok
-      ? `Сбор идёт. Профиль: ${cfg.label}. В буфере: ${(r as { buffered?: number }).buffered}. Не закрывайте вкладку.`
-      : "Не удалось запустить — открыта ли нужная страница?");
+      ? t("status.collectingRunning", lang, { label: cfg.label, buffered: String((r as { buffered?: number }).buffered ?? "") })
+      : t("status.startFailed", lang));
   });
 
   $("stop")?.addEventListener("click", async () => {
     const tab = await activeTab();
     const r = tab.id != null ? await sendToTab(tab.id, { type: "STOP" }) : undefined;
-    setStatus(r?.ok ? `Стоп. Постов: ${(r as { count?: number }).count}.` : "Нет ответа.");
+    setStatus(r?.ok ? t("status.stopped", lang, { count: String((r as { count?: number }).count ?? "") }) : t("status.noResponse", lang));
   });
   $("refresh")?.addEventListener("click", async () => {
     const tab = await activeTab();
     const r = tab.id != null ? await sendToTab(tab.id, { type: "STATUS" }) : undefined;
-    setStatus(r?.ok ? `${r.running ? "Идёт" : "Стоп"}. Буфер: ${r.count}. ${r.status || ""}` : "Нет ответа.");
+    setStatus(r?.ok
+      ? t("status.statusLine", lang, {
+          state: r.running ? t("status.stateRunning", lang) : t("status.stateStopped", lang),
+          count: String(r.count),
+          status: t(String(r.status || ""), lang),
+        })
+      : t("status.noResponse", lang));
   });
   $("export")?.addEventListener("click", async () => {
     const tab = await activeTab();
     const r = tab.id != null ? await sendToTab(tab.id, { type: "EXPORT" }) : undefined;
-    setStatus(r?.ok ? `Экспорт сделан. Постов: ${(r as { count?: number }).count}.` : "Нет ответа.");
+    setStatus(r?.ok ? t("status.exported", lang, { count: String((r as { count?: number }).count ?? "") }) : t("status.noResponse", lang));
   });
   $("clear")?.addEventListener("click", async () => {
     const tab = await activeTab();
     const r = tab.id != null ? await sendToTab(tab.id, { type: "CLEAR" }) : undefined;
-    setStatus(r?.ok ? "Буфер очищен." : "Ошибка.");
+    setStatus(r?.ok ? t("status.bufferCleared", lang) : t("status.error", lang));
   });
 
   $("getLog")?.addEventListener("click", async () => {
@@ -957,11 +1014,11 @@ function bind(): void {
     const counts = log.reduce<Record<string, number>>((a, e) => { a[e.level] = (a[e.level] || 0) + 1; return a; }, {});
     // download via content script export path is selector-specific; here we
     // just summarize. (Full file export happens from the content surface.)
-    setStatus(`Лог: ${log.length} записей (❌ ${counts.error || 0}, ⚠️ ${counts.warn || 0}, · ${counts.info || 0}). Скачивание лога — со вкладки сайта.`);
+    setStatus(t("status.logSummary", lang, { total: log.length, errors: counts.error || 0, warns: counts.warn || 0, info: counts.info || 0 }));
   });
   $("clearLog")?.addEventListener("click", async () => {
     await clearLog(state.activeProfile);
-    setStatus("Лог очищен.");
+    setStatus(t("status.logCleared", lang));
   });
 
   // --- Repair loop client: talk to the local repair-agent over localhost ----
@@ -990,7 +1047,7 @@ function bind(): void {
     }
     const note = $("repairAttached");
     if (note) note.textContent = attachedFiles.length
-      ? "Приложено: " + attachedFiles.map((f) => f.name).join(", ")
+      ? t("repair.attached", lang, { files: attachedFiles.map((f) => f.name).join(", ") })
       : "";
   });
 
@@ -1001,30 +1058,30 @@ function bind(): void {
         const r = await fetch(`${AGENT}/status?job=${encodeURIComponent(jobId)}`);
         const s = await r.json();
         if (s.state === "working") {
-          repairStatus(`Чиню… ${s.step || ""}`.trim(), "work");
+          repairStatus(t("repair.working", lang, { step: s.step || "" }).trim(), "work");
         } else if (s.state === "done") {
-          repairStatus("✅ " + (s.verdict || "Готово. Перезагрузи расширение и обнови вкладку сайта."), "ok");
+          repairStatus("✅ " + (s.verdict || t("repair.doneDefault", lang)), "ok");
           return;
         } else if (s.state === "error") {
-          repairStatus("⚠️ " + (s.verdict || "Не получилось. Подробности в окне агента."), "err");
+          repairStatus("⚠️ " + (s.verdict || t("repair.errDefault", lang)), "err");
           return;
         }
       } catch {
-        repairStatus("Агент не отвечает. Запущен ли repair-agent на ПК?", "err");
+        repairStatus(t("repair.agentNoResponse", lang), "err");
         return;
       }
     }
-    repairStatus("Слишком долго — проверь окно агента.", "err");
+    repairStatus(t("repair.tooLong", lang), "err");
   }
 
   $("repairSend")?.addEventListener("click", async () => {
     const msgEl = $("repairMsg") as HTMLTextAreaElement | null;
     const message = (msgEl?.value || "").trim();
     if (!message && !attachedFiles.length) {
-      repairStatus("Напишите, что добавить/что не работает, или приложите файл.", "err");
+      repairStatus(t("repair.noInput", lang), "err");
       return;
     }
-    repairStatus("Собираю задачу…", "work");
+    repairStatus(t("repair.collecting", lang), "work");
 
     // Build the same repair pack as before (log + privacy-safe DOM structure),
     // then send it to the local agent together with the user's message + files.
@@ -1058,24 +1115,24 @@ function bind(): void {
     };
 
     try {
-      repairStatus("Отправляю агенту…", "work");
+      repairStatus(t("repair.sending", lang), "work");
       const r = await fetch(`${AGENT}/repair`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(job),
       });
       const { jobId } = await r.json();
-      repairStatus("Принято. Claude начал работу…", "work");
+      repairStatus(t("repair.accepted", lang), "work");
       attachedFiles = [];
       const note = $("repairAttached"); if (note) note.textContent = "";
       await pollStatus(jobId);
     } catch {
-      repairStatus("Не удалось связаться с агентом на localhost:7345. Запущен ли он? (см. repair-agent)", "err");
+      repairStatus(t("repair.agentDown", lang), "err");
     }
   });
 
   $("repairPack")?.addEventListener("click", async () => {
-    setStatus("Собираю пакет для починки…");
+    setStatus(t("repair.packCollecting", lang));
     const key = state.activeProfile;
     const prof = activeProfile();
     const log = await getLog(key);
@@ -1087,7 +1144,7 @@ function bind(): void {
       try { snapshot = await sendToTab(tab.id, { type: "DOM_SNAPSHOT", cfg }); }
       catch (e) { snapErr = (e as Error).message; }
     } else {
-      snapErr = "Нет активной вкладки сайта — структура страницы не приложена.";
+      snapErr = t("repair.noTab", lang);
     }
     const counts = log.reduce<Record<string, number>>((a, e) => {
       a[e.level] = (a[e.level] || 0) + 1; return a;
@@ -1118,18 +1175,18 @@ function bind(): void {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setStatus(snapshot
-      ? `Пакет сохранён (лог: ${log.length}, структура приложена).`
-      : `Пакет сохранён (лог: ${log.length}). ${snapErr || ""}`);
+      ? t("repair.packSavedWithSnapshot", lang, { log: log.length })
+      : t("repair.packSaved", lang, { log: log.length, err: snapErr || "" }));
   });
 
   $("autoStart")?.addEventListener("click", async () => {
     if (!activeProfile().lastTestOk &&
-        !confirm("Профиль не тестировался — авто-режим может часами собирать впустую. Запустить АВТО?")) {
+        !confirm(t("status.confirmAutoUntested", lang))) {
       switchTab("test");
       return;
     }
     if (!confirmIfRisky()) {
-      setStatus("Авто-запуск отменён. Снизьте настройки.");
+      setStatus(t("status.autoStartCancel", lang));
       return;
     }
     state.profiles[state.activeProfile] = profileFromForm();
@@ -1147,12 +1204,12 @@ function bind(): void {
       maxSessionsPerDay: parseInt(getVal("maxSessionsPerDay"), 10) || 8,
     });
     setStatus(r?.ok
-      ? `АВТО запущен. Держите вкладку открытой. Соберёт до даты ${getVal("cutoff") || "(не задана!)"}.`
-      : "Не удалось запустить авто-режим.");
+      ? t("status.autoStarted", lang, { cutoff: getVal("cutoff") || t("status.cutoffUnset", lang) })
+      : t("status.autoStartFailed", lang));
   });
   $("autoStop")?.addEventListener("click", async () => {
     const r = await send({ type: "AUTO_STOP" });
-    setStatus(r?.ok ? "Авто-режим остановлен." : "Ошибка.");
+    setStatus(r?.ok ? t("status.autoStopped", lang) : t("status.error", lang));
   });
 
   document.querySelectorAll<HTMLElement>(".tab").forEach((t) =>
@@ -1165,6 +1222,10 @@ function bind(): void {
 
 // --- init -------------------------------------------------------------------
 async function init(): Promise<void> {
+  lang = await getLanguagePreference();
+  const langSel = $<HTMLSelectElement>("language");
+  if (langSel) langSel.value = lang;
+  applyStaticI18n();
   await loadState();
   await detectHost();
   const info = await autoMatchProfile();

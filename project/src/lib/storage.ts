@@ -11,6 +11,7 @@ import type {
   LogEntry,
   SchedulerState,
 } from "./types";
+import { type Language, resolveDefaultLanguage } from "./i18n";
 
 export const SCHEMA_VERSION = 2;
 
@@ -20,6 +21,7 @@ const K = {
   profiles: "profiles",
   activeProfile: "activeProfile",
   scheduler: "scheduler_state",
+  language: "language_pref",
   buffer: (key: string) => `extract_buffer__${sanitize(key)}`,
   log: (key: string) => `extract_log__${sanitize(key)}`,
 } as const;
@@ -134,6 +136,20 @@ export async function getSchedulerState(): Promise<SchedulerState | null> {
 
 export async function setSchedulerState(state: SchedulerState): Promise<void> {
   await chrome.storage.local.set({ [K.scheduler]: state });
+}
+
+// --- language preference (global, not per-profile) -------------------------
+export async function getLanguagePreference(): Promise<Language> {
+  const g = await chrome.storage.local.get(K.language);
+  const stored = g[K.language];
+  if (stored === "en" || stored === "ru") return stored;
+  const resolved = resolveDefaultLanguage();
+  await chrome.storage.local.set({ [K.language]: resolved });
+  return resolved;
+}
+
+export async function setLanguagePreference(lang: Language): Promise<void> {
+  await chrome.storage.local.set({ [K.language]: lang });
 }
 
 export const storageKeys = K;

@@ -280,7 +280,13 @@ def summarize_pack(path):
         "error_streak" in str(e.get("where", "")) or e.get("stack") for e in log):
         cause = "parser_bug"
         hint = "Ошибка в коде парсера (есть стектрейсы). Чините parser.ts/engine.ts."
-    elif any(e.get("where", "").endswith("blocked") or "блокировк" in e.get("msg", "") for e in log):
+    elif any(
+        e.get("where", "").endswith("blocked")
+        or "block" in (e.get("code", "") or "")
+        or "блокировк" in (e.get("msg", "") or "").lower()
+        or "block" in (e.get("msg", "") or "").lower()
+        for e in log
+    ):
         cause = "blocked"
         hint = "Сигнал блокировки/капчи. Код не трогать, увеличить задержки."
     elif levels.get("error", 0) == 0 and levels.get("warn", 0) == 0:

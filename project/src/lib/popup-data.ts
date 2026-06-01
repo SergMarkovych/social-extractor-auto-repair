@@ -1,37 +1,24 @@
-// ============================================================================
-// Popup copy as data: per-setting tooltips and per-platform risk notes.
-// Kept out of the popup logic so the UI layer stays thin.
-// ============================================================================
+import { type Language, t } from "./i18n";
 
-export const HELP: Record<string, string> = {
-  profile: "Профиль = отдельный сайт со своими настройками, буфером данных и логом. Переключение профиля полностью изолирует один сайт от другого.",
-  label: "Человекочитаемое имя профиля (для вас). Впишите, чтобы узнавать профиль в списке и в именах выгруженных файлов.",
-  urlMatch: "Фрагмент URL сайта — подсказка, какой сайт обслуживает профиль. На работу не влияет.",
-  humanity: "Пресет «человечности» — разом выставляет все задержки. Параноик = максимально безопасно, Осторожный = баланс (дефолт), Быстрый = рискованно.",
-  minStep: "Минимальная пауза между шагами прокрутки. Дефолт 8000мс: меньшее значение выглядит как бот и повышает риск блокировки.",
-  maxStep: "Максимальная пауза между шагами. Дефолт 15000мс: случайный разброс 8–15с имитирует живое чтение.",
-  readPauseEvery: "Каждые N шагов делается длинная «пауза на чтение». Дефолт 6.",
-  scrollBackChance: "Вероятность (0..1) иногда проскроллить вверх, как при перечитывании. Дефолт 0.2.",
-  readPauseMin: "Минимальная длина «паузы на чтение». Дефолт 30000мс.",
-  readPauseMax: "Максимальная длина «паузы на чтение». Дефолт 90000мс.",
-  saveEvery: "Промежуточное сохранение каждые N новых постов. Дефолт 15.",
-  sessionLimitMin: "Жёсткий лимит длины сессии. Дефолт 20 мин: короткие сессии безопаснее марафона.",
-  staleLimit: "Стоп после N шагов подряд без новых постов. Дефолт 4.",
-  maxEmptyStreak: "Аварийный стоп: столько постов подряд без текста И автора. Дефолт 15 — признак сломанных селекторов.",
-  maxErrorStreak: "Аварийный стоп: столько ошибок обработки подряд. Дефолт 8.",
-  cutoff: "Дата отсечки: собираем посты не старше неё. Для авто-режима обязательна.",
-  postSelector: 'CSS-селектор контейнера одного поста. Дефолт [role="article"] (Facebook).',
-  authorSelector: "CSS-селектор имени автора внутри поста.",
-  textSelector: 'CSS-селектор блоков текста поста. Дефолт div[dir="auto"] (FB).',
-  permalinkSelector: "CSS-селектор ссылки на пост — стабильный id для дедупликации.",
-  timeSelector: "CSS-селектор элемента с датой.",
-  expandTexts: "Тексты кнопок «развернуть» полный текст поста (через запятую).",
-  moreCommentsTexts: "Тексты кнопок «показать ещё комментарии».",
-  moreRepliesTexts: "Тексты кнопок «показать ответы».",
-  blockedTexts: "Тексты-признаки капчи/блокировки — при появлении сбор немедленно останавливается.",
-  pauseMinMin: "Авто-режим: минимальная пауза между сессиями. Дефолт 60 мин.",
-  pauseMaxMin: "Авто-режим: максимальная пауза между сессиями. Дефолт 120 мин.",
-  maxSessionsPerDay: "Авто-режим: сколько сессий в сутки максимум. Дефолт 8.",
+const HELP_IDS = [
+  "profile", "label", "urlMatch", "humanity", "minStep", "maxStep",
+  "readPauseEvery", "scrollBackChance", "readPauseMin", "readPauseMax",
+  "saveEvery", "sessionLimitMin", "staleLimit", "maxEmptyStreak",
+  "maxErrorStreak", "cutoff", "postSelector", "authorSelector", "textSelector",
+  "permalinkSelector", "timeSelector", "expandTexts", "moreCommentsTexts",
+  "moreRepliesTexts", "blockedTexts", "pauseMinMin", "pauseMaxMin",
+  "maxSessionsPerDay",
+] as const;
+
+function helpFor(lang: Language): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const id of HELP_IDS) out[id] = t("help." + id, lang);
+  return out;
+}
+
+export const HELP: Record<Language, Record<string, string>> = {
+  en: helpFor("en"),
+  ru: helpFor("ru"),
 };
 
 export interface RiskProfile {
@@ -40,74 +27,39 @@ export interface RiskProfile {
   items: string[];
 }
 
-export const RISK: Record<string, RiskProfile> = {
-  facebook: {
-    match: ["facebook.com"],
-    label: "Facebook",
-    items: [
-      "Чекпоинт: принудительный логаут и требование подтвердить личность.",
-      "Капча/rate-limit: лента перестаёт грузиться, сбор обрывается.",
-      "Временный запрет действий (часы-дни).",
-      "Перманентный бан при повторах — потеря групп, сообщений и страниц.",
-      "Затронет связанные сервисы Meta (Instagram, Messenger).",
-    ],
-  },
-  instagram: {
-    match: ["instagram.com"],
-    label: "Instagram",
-    items: [
-      "Action Blocked: запрет действий на часы-сутки.",
-      "Принудительная смена пароля и верификация по телефону.",
-      "Теневое ограничение охвата.",
-      "Бан при повторах; связан с Meta-аккаунтом.",
-    ],
-  },
-  linkedin: {
-    match: ["linkedin.com"],
-    label: "LinkedIn",
-    items: [
-      "LinkedIn жёстко детектит автоматизацию.",
-      "Заморозка аккаунта с требованием верификации.",
-      "Перманентный бан — потеря контактов и репутации.",
-      "Возможны юридические письма за нарушение ToS.",
-    ],
-  },
-  twitter: {
-    match: ["twitter.com", "x.com"],
-    label: "Twitter / X",
-    items: [
-      "Rate-limit и временная заморозка чтения.",
-      "Требование верификации, блокировка действий.",
-      "Подвес или бан при агрессивном поведении.",
-    ],
-  },
-  reddit: {
-    match: ["reddit.com"],
-    label: "Reddit",
-    items: [
-      "Rate-limit по IP и аккаунту, временный бан.",
-      "Шэдоубан: ваш контент перестаёт показываться.",
-      "Перманентный бан при повторах.",
-    ],
-  },
-  generic: {
-    match: [],
-    label: "этот сайт",
-    items: [
-      "Капча/rate-limit и остановка сбора.",
-      "Временная или постоянная блокировка аккаунта.",
-      "Блокировка по IP (затронет всех в вашей сети).",
-      "Нарушение Условий использования сайта.",
-    ],
-  },
+const RISK_SHAPE: Record<string, { match: string[]; items: number }> = {
+  facebook: { match: ["facebook.com"], items: 5 },
+  instagram: { match: ["instagram.com"], items: 4 },
+  linkedin: { match: ["linkedin.com"], items: 4 },
+  twitter: { match: ["twitter.com", "x.com"], items: 3 },
+  reddit: { match: ["reddit.com"], items: 3 },
+  generic: { match: [], items: 4 },
 };
 
-export const RISK_NOTE =
-  "Площадки не раскрывают точные пороги детекта, поэтому ослабление безопасного режима — это ставка вашим аккаунтом.";
-
-export function platformForHost(host: string): RiskProfile {
-  for (const key of Object.keys(RISK)) {
-    if (RISK[key].match.some((m) => host.includes(m))) return RISK[key];
+function riskFor(lang: Language): Record<string, RiskProfile> {
+  const out: Record<string, RiskProfile> = {};
+  for (const [key, shape] of Object.entries(RISK_SHAPE)) {
+    const items: string[] = [];
+    for (let i = 0; i < shape.items; i++) items.push(t(`risk.${key}.${i}`, lang));
+    out[key] = { match: shape.match, label: t("risk.label." + key, lang), items };
   }
-  return RISK.generic;
+  return out;
+}
+
+export const RISK: Record<Language, Record<string, RiskProfile>> = {
+  en: riskFor("en"),
+  ru: riskFor("ru"),
+};
+
+export const RISK_NOTE: Record<Language, string> = {
+  en: t("risk.note", "en"),
+  ru: t("risk.note", "ru"),
+};
+
+export function platformForHost(host: string, lang: Language): RiskProfile {
+  const table = RISK[lang];
+  for (const key of Object.keys(table)) {
+    if (table[key].match.some((m) => host.includes(m))) return table[key];
+  }
+  return table.generic;
 }

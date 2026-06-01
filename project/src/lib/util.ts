@@ -4,6 +4,12 @@
 
 import type { LogLevel, LogEntry } from "./types";
 import { appendLog } from "./storage";
+import { t } from "./i18n";
+
+export interface CodedLog {
+  code: string;
+  params?: Record<string, string | number>;
+}
 
 export const sleep = (ms: number): Promise<void> =>
   new Promise((r) => setTimeout(r, ms));
@@ -75,5 +81,18 @@ export class Logger {
   }
   info(where: string, m: unknown, extra?: Record<string, unknown>): Promise<void> {
     return this.write("info", where, m, extra);
+  }
+
+  coded(
+    level: LogLevel,
+    where: string,
+    c: CodedLog,
+    extra?: Record<string, unknown>,
+  ): Promise<void> {
+    return this.write(level, where, t(c.code, "en", c.params), {
+      code: c.code,
+      params: c.params,
+      ...extra,
+    });
   }
 }

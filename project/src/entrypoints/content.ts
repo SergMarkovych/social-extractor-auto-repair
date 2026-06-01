@@ -63,11 +63,11 @@ export default defineContentScript({
             break;
           case "TEST":
             collector.applyCfg(m.cfg);
-            sendResponse(runTest(collector.cfg));
+            sendResponse(runTest(collector.cfg, m.lang ?? "en"));
             break;
           case "FIELD_MAP":
             collector.applyCfg(m.cfg);
-            sendResponse(fieldMap(collector.cfg));
+            sendResponse(fieldMap(collector.cfg, m.lang ?? "en"));
             break;
           case "DOM_SNAPSHOT":
             collector.applyCfg(m.cfg);
