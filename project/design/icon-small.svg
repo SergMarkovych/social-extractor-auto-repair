@@ -1,0 +1,23 @@
+<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bgS" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2d8cff"/>
+      <stop offset="1" stop-color="#1565d8"/>
+    </linearGradient>
+    <linearGradient id="accentS" x1="26" y1="80" x2="86" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7fffd4"/>
+      <stop offset="1" stop-color="#3dd7a8"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="124" height="124" rx="26" fill="url(#bgS)"/>
+
+  <!-- two chunky bars + one accent bar, larger gaps for small sizes -->
+  <rect x="26" y="30" width="76" height="17" rx="8.5" fill="#ffffff"/>
+  <rect x="26" y="56" width="76" height="17" rx="8.5" fill="#ffffff" opacity="0.8"/>
+  <rect x="26" y="82" width="52" height="17" rx="8.5" fill="url(#accentS)"/>
+
+  <!-- solid extraction node, no thin ring so it survives at 16px -->
+  <circle cx="94" cy="90.5" r="16" fill="#0f4ea8"/>
+  <circle cx="94" cy="90.5" r="6.5" fill="#7fffd4"/>
+</svg>

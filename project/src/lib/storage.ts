@@ -1,0 +1,161 @@
+// ============================================================================
+// Typed storage repository. Wraps chrome.storage.local so no surface touches
+// raw keys directly. Owns the schema version and the migration path — present
+// from day one even though there are no live users yet, because retrofitting
+// migrations after the first release is the top cause of post-update breakage.
+// ============================================================================
+
+import type {
+  Profile,
+  PostRecord,
+  LogEntry,
+  SchedulerState,
+} from "./types";
+
+export const SCHEMA_VERSION = 2;
+
+// --- key helpers (namespaced per profile) ----------------------------------
+const K = {
+  schemaVersion: "schemaVersion",
+  profiles: "profiles",
+  activeProfile: "activeProfile",
+  scheduler: "scheduler_state",
+  buffer: (key: string) => `extract_buffer__${sanitize(key)}`,
+  log: (key: string) => `extract_log__${sanitize(key)}`,
+} as const;
+
+export function sanitize(key: string): string {
+  return String(key || "default").replace(/[^\w.-]/g, "_");
+}
+
+const LOG_RING = 500;
+
+// --- migrations -------------------------------------------------------------
+/**
+ * Bring storage up to the current schema version. Each step upgrades from
+ * exactly one version to the next, so future versions just append a case.
+ * Idempotent and safe to run on every startup.
+ */
+export async function migrate(): Promise<void> {
+  const got = await chrome.storage.local.get(K.schemaVersion);
+  let v: number = typeof got[K.schemaVersion] === "number" ? got[K.schemaVersion] : 0;
+
+  if (v === 0) {
+    // v0 -> v1: stamp the version. v0 data (from the unversioned 0.4 prototype)
+    // is already shape-compatible with v1, so nothing structural to change.
+    await chrome.storage.local.set({ [K.schemaVersion]: 1 });
+    v = 1;
+  }
+
+  if (v === 1) {
+    // v1 -> v2: give every existing profile a default (disabled) schedule, so
+    // the recurring scheduler and UI always have a concrete object to bind to.
+    const g = await chrome.storage.local.get(K.profiles);
+    const profiles = (g[K.profiles] as Record<string, Profile>) || {};
+    let changed = false;
+    for (const key of Object.keys(profiles)) {
+      if (!profiles[key].schedule) {
+        profiles[key].schedule = {
+          enabled: false, mode: "interval", everyHours: 4,
+          dailyHour: 9, dailyMinute: 0, days: [],
+        };
+        changed = true;
+      }
+    }
+    if (changed) await chrome.storage.local.set({ [K.profiles]: profiles });
+    await chrome.storage.local.set({ [K.schemaVersion]: 2 });
+    v = 2;
+  }
+
+  // future: if (v === 2) { ...upgrade to 3...; v = 3; }
+
+  if (v !== SCHEMA_VERSION) {
+    await chrome.storage.local.set({ [K.schemaVersion]: SCHEMA_VERSION });
+  }
+}
+
+// --- profiles ---------------------------------------------------------------
+export async function getProfiles(): Promise<Record<string, Profile>> {
+  const g = await chrome.storage.local.get(K.profiles);
+  return (g[K.profiles] as Record<string, Profile>) || {};
+}
+
+export async function setProfiles(profiles: Record<string, Profile>): Promise<void> {
+  await chrome.storage.local.set({ [K.profiles]: profiles });
+}
+
+export async function getActiveProfileKey(): Promise<string | null> {
+  const g = await chrome.storage.local.get(K.activeProfile);
+  return (g[K.activeProfile] as string) ?? null;
+}
+
+export async function setActiveProfileKey(key: string): Promise<void> {
+  await chrome.storage.local.set({ [K.activeProfile]: key });
+}
+
+// --- post buffer (per profile) ---------------------------------------------
+export async function loadBuffer(profileKey: string): Promise<PostRecord[]> {
+  const g = await chrome.storage.local.get(K.buffer(profileKey));
+  return (g[K.buffer(profileKey)] as PostRecord[]) || [];
+}
+
+export async function saveBuffer(profileKey: string, posts: PostRecord[]): Promise<void> {
+  await chrome.storage.local.set({ [K.buffer(profileKey)]: posts });
+}
+
+export async function clearBuffer(profileKey: string): Promise<void> {
+  await chrome.storage.local.remove(K.buffer(profileKey));
+}
+
+// --- log (per profile, ring buffer) ----------------------------------------
+export async function appendLog(profileKey: string, entry: LogEntry): Promise<void> {
+  const key = K.log(profileKey);
+  const g = await chrome.storage.local.get(key);
+  const arr = (g[key] as LogEntry[]) || [];
+  arr.push(entry);
+  if (arr.length > LOG_RING) arr.splice(0, arr.length - LOG_RING);
+  await chrome.storage.local.set({ [key]: arr });
+}
+
+export async function getLog(profileKey: string): Promise<LogEntry[]> {
+  const g = await chrome.storage.local.get(K.log(profileKey));
+  return (g[K.log(profileKey)] as LogEntry[]) || [];
+}
+
+export async function clearLog(profileKey: string): Promise<void> {
+  await chrome.storage.local.remove(K.log(profileKey));
+}
+
+// --- scheduler state --------------------------------------------------------
+export async function getSchedulerState(): Promise<SchedulerState | null> {
+  const g = await chrome.storage.local.get(K.scheduler);
+  return (g[K.scheduler] as SchedulerState) ?? null;
+}
+
+export async function setSchedulerState(state: SchedulerState): Promise<void> {
+  await chrome.storage.local.set({ [K.scheduler]: state });
+}
+
+export const storageKeys = K;
+
+// --- diagnostics ------------------------------------------------------------
+/** Total bytes used by the extension in chrome.storage.local. */
+export async function getBytesInUse(): Promise<number> {
+  try {
+    return await chrome.storage.local.getBytesInUse(null);
+  } catch {
+    return -1; // not supported / unavailable
+  }
+}
+
+/** Current stored schema version (0 if never migrated). */
+export async function getSchemaVersion(): Promise<number> {
+  const g = await chrome.storage.local.get(K.schemaVersion);
+  return typeof g[K.schemaVersion] === "number" ? (g[K.schemaVersion] as number) : 0;
+}
+
+/** Count of all top-level keys currently in storage. */
+export async function getAllKeys(): Promise<string[]> {
+  const all = await chrome.storage.local.get(null);
+  return Object.keys(all);
+}

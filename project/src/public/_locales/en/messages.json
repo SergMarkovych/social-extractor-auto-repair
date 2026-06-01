@@ -1,0 +1,4 @@
+{
+  "extName": { "message": "Generic Social Extractor" },
+  "extDesc": { "message": "Configurable profile-based collector with auto-resuming sessions. Personal analysis only." }
+}

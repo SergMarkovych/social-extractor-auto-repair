@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Generic Social Extractor</title>
+  <style>
+    body { font: 12px sans-serif; width: 340px; padding: 10px; margin: 0; }
+    h4 { margin: 10px 0 4px; font-size: 12px; border-bottom: 1px solid #ddd; padding-bottom: 2px; }
+    label { display: block; margin: 6px 0 1px; color: #333; }
+    input, select, textarea, button { width: 100%; box-sizing: border-box; padding: 5px; font-size: 12px; }
+    textarea { resize: vertical; font-family: monospace; }
+    .row { display: flex; gap: 6px; }
+    .row > * { flex: 1; }
+    .half label { font-size: 11px; }
+    button { margin-top: 8px; cursor: pointer; }
+    .primary { background: #1877f2; color: #fff; border: none; }
+    .small { font-size: 11px; color: #666; }
+    .warn { color: #a00; font-size: 11px; margin-top: 6px; }
+    #status { margin-top: 8px; color: #222; white-space: pre-wrap; font-size: 11px; background:#f5f5f5; padding:6px; border-radius:4px; }
+    details { margin-top: 6px; }
+    summary { cursor: pointer; font-size: 11px; color: #1877f2; }
+    #fields { margin-top: 6px; }
+    .fld { display: flex; align-items: center; gap: 6px; padding: 3px 0; border-bottom: 1px solid #f0f0f0; font-size: 11px; }
+    .fld input[type=checkbox] { width: auto; flex: 0 0 auto; }
+    .fld .name { flex: 0 0 120px; font-weight: 600; }
+    .fld .meta { flex: 1; color: #555; }
+    .fld .rate { flex: 0 0 42px; text-align: right; }
+    .fld.core .name::after { content: " *"; color: #a00; }
+    .fld.unavail { opacity: 0.5; }
+    .fldhdr { display:flex; gap:6px; margin: 4px 0; }
+    .fldhdr button { margin-top: 0; }
+    .help-q { display:inline-block; width:14px; height:14px; line-height:14px; text-align:center;
+              font-size:10px; font-weight:700; color:#fff; background:#1877f2; border-radius:50%;
+              cursor:help; margin-left:4px; }
+    .tabs { display:flex; flex-wrap:wrap; gap:2px; border-bottom:2px solid #1877f2; margin-bottom:8px; }
+    .tab { flex:0 0 auto; margin:0; padding:5px 8px; font-size:11px; background:#eee; color:#333;
+           border:none; border-radius:4px 4px 0 0; width:auto; }
+    .tab.active { background:#1877f2; color:#fff; }
+    .tab-section { display:none; }
+    .tab-section.active { display:block; }
+    .profilebar { margin-bottom:6px; }
+    .pcard { border:1px solid #ddd; border-radius:5px; margin:6px 0; padding:6px; }
+    .pcard .head { display:flex; align-items:center; gap:6px; }
+    .pcard .head input[type=checkbox] { width:auto; flex:0 0 auto; margin:0; }
+    .pcard .nm { flex:1; font-weight:600; cursor:pointer; }
+    .pcard .nm small { font-weight:400; color:#888; }
+    .pcard .open { flex:0 0 auto; width:auto; margin:0; padding:3px 8px; font-size:11px; }
+    .pcard .stats { font-size:11px; color:#555; margin-top:6px; display:none; }
+    .pcard.expanded .stats { display:block; }
+    .pcard .acts { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+    .pcard .acts button { width:auto; flex:0 0 auto; margin:0; padding:3px 6px; font-size:10px; }
+    .pcard .acts .danger { background:#fdd; color:#900; border:1px solid #e99; }
+    /* admin sub-tabs */
+    .subtabs { display:flex; gap:4px; margin-bottom:8px; }
+    .subtab { flex:0 0 auto; width:auto; margin:0; padding:4px 12px; font-size:11px;
+              background:#f0f0f0; color:#333; border:1px solid #ddd; border-radius:12px; }
+    .subtab.active { background:#1877f2; color:#fff; border-color:#1877f2; }
+    .subsection { display:none; }
+    .subsection.active { display:block; }
+    /* system panel */
+    .sysgroup { margin:8px 0; }
+    .sysgroup h5 { margin:0 0 4px; font-size:11px; color:#1877f2; text-transform:uppercase; letter-spacing:.04em; }
+    .sysrow { display:flex; justify-content:space-between; gap:8px; padding:3px 0;
+              border-bottom:1px solid #f2f2f2; font-size:11px; }
+    .sysrow .k { color:#666; }
+    .sysrow .v { font-weight:600; color:#222; text-align:right; word-break:break-word; }
+    .sysrow .v.warn { color:#a00; }
+    .sysrow .v.ok { color:#0a7; }
+    .sysbar { height:6px; border-radius:3px; background:#eee; overflow:hidden; margin-top:4px; }
+    .sysbar > span { display:block; height:100%; background:#1877f2; }
+  </style>
+</head>
+<body>
+  <div class="profilebar">
+    <div class="row">
+      <select id="profile"></select>
+      <button id="newProfile" style="flex:0 0 70px; margin-top:0;">+ новый</button>
+    </div>
+  </div>
+
+  <div id="onboard" style="font-size:11px; padding:7px; border-radius:4px; margin-bottom:8px; background:#eef4ff; border:1px solid #cfe0ff; color:#234;"></div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="profile">Профиль</button>
+    <button class="tab" data-tab="settings">Настройки</button>
+    <button class="tab" data-tab="test">Тест</button>
+    <button class="tab" data-tab="collect">Сбор</button>
+    <button class="tab" data-tab="log">Лог</button>
+    <button class="tab" data-tab="debug">Debug</button>
+    <button class="tab" data-tab="admin">Админ</button>
+  </div>
+
+  <div class="tab-section active" data-section="profile">
+    <h4>Профиль сайта</h4>
+    <label>Название профиля</label>
+    <input id="label" type="text" placeholder="например: FB группа финансы" />
+    <label>URL-фрагмент (для справки)</label>
+    <input id="urlMatch" type="text" placeholder="facebook.com/groups" />
+    <button id="save">Сохранить профиль</button>
+    <div class="small">Профиль = отдельный сайт со своими настройками, буфером и логом.</div>
+
+    <h4 style="margin-top:14px;">Расписание авто-запуска</h4>
+    <div class="small">Программа сама зайдёт на сайт и проверит ленту по графику. По умолчанию выключено для всех профилей.</div>
+    <label style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+      <input id="schedEnabled" type="checkbox" />
+      <span>Включить расписание для этого профиля</span>
+    </label>
+
+    <div id="schedBody" style="opacity:0.5; pointer-events:none; margin-top:8px;">
+      <label>Режим</label>
+      <select id="schedMode">
+        <option value="interval">Каждые N часов</option>
+        <option value="daily">Ежедневно в заданное время</option>
+      </select>
+
+      <div id="schedInterval" style="margin-top:6px;">
+        <label>Запускать каждые (часов)</label>
+        <input id="schedEveryHours" type="number" min="1" max="168" value="4" />
+        <div class="small">Например: 4 — каждые 4 часа; 24 — раз в сутки.</div>
+      </div>
+
+      <div id="schedDaily" style="margin-top:6px; display:none;">
+        <label>Время запуска (часы:минуты)</label>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <input id="schedHour" type="number" min="0" max="23" value="9" style="width:64px;" />
+          <span>:</span>
+          <input id="schedMinute" type="number" min="0" max="59" value="0" style="width:64px;" />
+        </div>
+      </div>
+
+      <label style="margin-top:8px;">Дни недели (не выбрано = каждый день)</label>
+      <div id="schedDays" style="display:flex; gap:4px; flex-wrap:wrap;">
+        <label class="small"><input type="checkbox" data-day="1" /> Пн</label>
+        <label class="small"><input type="checkbox" data-day="2" /> Вт</label>
+        <label class="small"><input type="checkbox" data-day="3" /> Ср</label>
+        <label class="small"><input type="checkbox" data-day="4" /> Чт</label>
+        <label class="small"><input type="checkbox" data-day="5" /> Пт</label>
+        <label class="small"><input type="checkbox" data-day="6" /> Сб</label>
+        <label class="small"><input type="checkbox" data-day="0" /> Вс</label>
+      </div>
+    </div>
+
+    <button id="schedSave" style="margin-top:8px;">Сохранить расписание</button>
+    <div id="schedStatus" class="small" style="margin-top:6px; color:#888;"></div>
+    <div class="small" style="margin-top:4px; color:#a33;">Безопасность: плановый запуск использует те же «человеческие» паузы и стопы по блокировке. Это не ускорение, а замена ручного клика.</div>
+  </div>
+
+  <div class="tab-section" data-section="settings">
+    <h4>Человечность</h4>
+    <label>Пресет (выставляет задержки разом)</label>
+    <select id="humanity">
+      <option value="paranoid">Параноик (медленно, безопасно)</option>
+      <option value="careful">Осторожный (баланс)</option>
+      <option value="fast">Быстрый (рискованно)</option>
+      <option value="custom">Свои значения</option>
+    </select>
+    <div id="riskWarn" style="display:none; margin-top:8px; padding:8px; border:1px solid #a00; border-radius:4px; background:#fff4f4; color:#700; font-size:11px; white-space:pre-wrap;"></div>
+    <div class="row half">
+      <div><label>Задержка мин (мс)</label><input id="minStep" type="number" /></div>
+      <div><label>Задержка макс (мс)</label><input id="maxStep" type="number" /></div>
+    </div>
+    <div class="row half">
+      <div><label>Пауза-чтение каждые N</label><input id="readPauseEvery" type="number" /></div>
+      <div><label>Скролл вверх (0..1)</label><input id="scrollBackChance" type="number" step="0.05" /></div>
+    </div>
+    <div class="row half">
+      <div><label>Пауза мин (мс)</label><input id="readPauseMin" type="number" /></div>
+      <div><label>Пауза макс (мс)</label><input id="readPauseMax" type="number" /></div>
+    </div>
+
+    <h4>Параметры сбора</h4>
+    <div class="row half">
+      <div><label>Сохранять каждые N</label><input id="saveEvery" type="number" /></div>
+      <div><label>Лимит сессии (мин)</label><input id="sessionLimitMin" type="number" /></div>
+    </div>
+    <label>Стоп после N шагов без новых (staleLimit)</label>
+    <input id="staleLimit" type="number" />
+    <div class="row half">
+      <div><label>Стоп: пустых постов подряд</label><input id="maxEmptyStreak" type="number" /></div>
+      <div><label>Стоп: ошибок подряд</label><input id="maxErrorStreak" type="number" /></div>
+    </div>
+    <label>Собирать посты не старше (YYYY-MM-DD)</label>
+    <input id="cutoff" type="date" />
+
+    <details>
+      <summary>Селекторы и кнопки (для другого сайта)</summary>
+      <label>postSelector</label><input id="postSelector" type="text" />
+      <label>authorSelector</label><input id="authorSelector" type="text" />
+      <label>textSelector</label><input id="textSelector" type="text" />
+      <label>permalinkSelector</label><input id="permalinkSelector" type="text" />
+      <label>timeSelector</label><input id="timeSelector" type="text" />
+      <label>Тексты "развернуть" (через запятую)</label><textarea id="expandTexts" rows="2"></textarea>
+      <label>Тексты "ещё комментарии"</label><textarea id="moreCommentsTexts" rows="2"></textarea>
+      <label>Тексты "ещё ответы"</label><textarea id="moreRepliesTexts" rows="2"></textarea>
+      <label>Тексты-признаки блокировки</label><textarea id="blockedTexts" rows="2"></textarea>
+    </details>
+    <button id="saveSettings" class="primary">Сохранить профиль</button>
+  </div>
+
+  <div class="tab-section" data-section="test">
+    <h4>Тест-режим (безопасно: ничего не собирает)</h4>
+    <button id="test" class="primary">🧪 Проверить работу на этой странице</button>
+    <button id="fieldMap">🗺 Карта полей (что доступно / что собираем)</button>
+    <div id="fields"></div>
+  </div>
+
+  <div class="tab-section" data-section="collect">
+    <h4>Авто-режим (один запуск → сам собирает весь период)</h4>
+    <div class="row half">
+      <div><label>Пауза между сессиями мин (мин)</label><input id="pauseMinMin" type="number" value="60" /></div>
+      <div><label>Пауза макс (мин)</label><input id="pauseMaxMin" type="number" value="120" /></div>
+    </div>
+    <label>Макс сессий в сутки</label>
+    <input id="maxSessionsPerDay" type="number" value="8" />
+    <button id="autoStart" class="primary">▶ Старт АВТО (до даты отсечки)</button>
+    <button id="autoStop">■ Стоп авто</button>
+
+    <h4>Ручной режим / экспорт</h4>
+    <button id="start">Старт одной сессии</button>
+    <div class="row">
+      <button id="stop">Стоп + скачать</button>
+      <button id="refresh">Статус</button>
+    </div>
+    <button id="export">Экспорт сейчас (не останавливая)</button>
+    <button id="clear">Очистить буфер</button>
+    <div class="warn">Не оставлять без присмотра. Сессия остановится по таймеру/капче.</div>
+  </div>
+
+  <div class="tab-section" data-section="log">
+    <h4>Починка и доработки</h4>
+    <div class="small">Опишите, что добавить или что не работает. Можно приложить файлы. Нажмите «Отправить» — починка запустится сама, статус появится ниже.</div>
+
+    <textarea id="repairMsg" rows="3" placeholder="Например: «Не собирается текст постов» или «Добавь сбор количества репостов»" style="width:100%; box-sizing:border-box; margin-top:6px; font-size:12px;"></textarea>
+
+    <input id="repairFiles" type="file" multiple style="display:none;" />
+    <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
+      <button id="repairAttach">📎 Приложить файлы</button>
+      <button id="repairSend" class="primary">🚀 Отправить на починку</button>
+    </div>
+    <div id="repairAttached" class="small" style="margin-top:4px; color:#888;"></div>
+
+    <div id="repairStatus" style="margin-top:8px; padding:8px; border-radius:4px; background:#f4f4f4; font-size:12px; min-height:18px;">Готов принять задачу.</div>
+
+    <details style="margin-top:10px;">
+      <summary class="small" style="cursor:pointer;">Расширенное (лог вручную)</summary>
+      <div style="margin-top:6px;">
+        <button id="getLog">⬇ Скачать лог ошибок</button>
+        <button id="clearLog">Очистить лог</button>
+        <button id="repairPack">🛠 Сохранить пакет для починки (файл)</button>
+        <div class="small" style="margin-top:4px;">Пакет = технический лог + обезличенная СТРУКТУРА страницы (без текстов и имён).</div>
+      </div>
+    </details>
+    <div class="small" style="margin-top:6px;">Лог копится между сессиями отдельно для каждого профиля.</div>
+  </div>
+
+  <div class="tab-section" data-section="debug">
+    <h4>Debug-панель (живое состояние)</h4>
+    <div class="small">Обновляется раз в секунду, пока открыта эта вкладка.</div>
+    <div id="debugBody" style="font-family:monospace; font-size:10px; background:#1e1e1e; color:#ddd; padding:8px; border-radius:4px; margin-top:6px; max-height:340px; overflow:auto; white-space:pre-wrap;">Откройте во время сбора, чтобы видеть живой поток.</div>
+  </div>
+
+  <div class="tab-section" data-section="admin">
+    <div class="subtabs">
+      <button class="subtab active" data-subtab="profiles">Profiles</button>
+      <button class="subtab" data-subtab="system">System</button>
+    </div>
+
+    <div class="subsection active" data-subsection="profiles">
+      <h4>Все профили</h4>
+      <div id="adminSummary" class="small"></div>
+      <div id="adminList"></div>
+    </div>
+
+    <div class="subsection" data-subsection="system">
+      <h4>System</h4>
+      <div id="systemPanel"></div>
+    </div>
+  </div>
+
+  <div id="status">Готов.</div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
