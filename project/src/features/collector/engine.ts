@@ -11,6 +11,7 @@ import type {
   OptionalFieldName,
 } from "../../lib/types";
 import { sleep, rand, Logger } from "../../lib/util";
+import { t } from "../../lib/i18n";
 import { DEFAULT_CONFIG } from "../../lib/config";
 import { loadBuffer, saveBuffer, clearBuffer, sanitize } from "../../lib/storage";
 import {
@@ -39,7 +40,7 @@ export class Collector {
   running = false;
   autoMode = false;
   endReason: EndReason | null = null;
-  lastStatus = "Готов.";
+  lastStatus = "engine.status.ready";
 
   private cutoffTs: number | null = null;
   private sessionStart = 0;
@@ -154,7 +155,7 @@ export class Collector {
       if (!text && !getAuthor(a, this.cfg)) {
         this.emptyStreak++;
         if (this.emptyStreak === 5) {
-          void this.log.warn("processPost", "5 постов подряд без текста и автора — селекторы устарели", {
+          void this.log.coded("warn", "processPost", { code: "log.empty_posts_warning" }, {
             postSelector: this.cfg.postSelector,
             textSelector: this.cfg.textSelector,
             authorSelector: this.cfg.authorSelector,
@@ -162,7 +163,7 @@ export class Collector {
         }
         if (this.cfg.maxEmptyStreak && this.emptyStreak >= this.cfg.maxEmptyStreak) {
           this.abortReason = "empty_streak";
-          void this.log.err("processPost", `Стоп: ${this.emptyStreak} постов без данных. Селекторы сломаны.`);
+          void this.log.coded("error", "processPost", { code: "log.empty_posts_broken", params: { count: this.emptyStreak } });
           this.running = false;
           return false;
         }
@@ -193,7 +194,7 @@ export class Collector {
       }
 
       this.collected.set(id, rec);
-      this.dbg.lastPostAuthor = rec.author || "(аноним)";
+      this.dbg.lastPostAuthor = rec.author || t("engine.anon_author", "en");
       this.dbg.lastPostPreview = (text || "").slice(0, 60);
       if (this.cutoffTs && parsed.ts && parsed.ts < this.cutoffTs) return false;
       return isNew;
@@ -202,7 +203,7 @@ export class Collector {
       void this.log.err("processPost", e, { errorStreak: this.errorStreak });
       if (this.cfg.maxErrorStreak && this.errorStreak >= this.cfg.maxErrorStreak) {
         this.abortReason = "error_streak";
-        void this.log.err("processPost", `Стоп: ${this.errorStreak} ошибок подряд.`);
+        void this.log.coded("error", "processPost", { code: "log.error_streak_stop", params: { count: this.errorStreak } });
         this.running = false;
         return false;
       }
@@ -233,18 +234,18 @@ export class Collector {
     this.emptyStreak = 0; this.errorStreak = 0; this.abortReason = null;
     const startCount = this.collected.size;
     this.dbg.sessionGained = 0; this.dbg.expandClicks = 0;
-    void this.log.info("loop", "Сессия началась", { auto: this.autoMode, buffered: startCount });
+    void this.log.coded("info", "loop", { code: "log.session_started" }, { auto: this.autoMode, buffered: startCount });
 
     while (this.running) {
       if (looksBlocked(this.cfg)) {
-        this.lastStatus = "⚠️ Капча/чекпоинт. Стоп, данные сохранены.";
+        this.lastStatus = "engine.status.blocked";
         this.endReason = "blocked";
-        void this.log.warn("loop", "Индикатор блокировки — остановка");
+        void this.log.coded("warn", "loop.blocked", { code: "log.captcha_checkpoint" });
         this.running = false;
         break;
       }
       if (Date.now() - this.sessionStart > sessionLimitMs) {
-        this.lastStatus = "⏱ Лимит сессии. Стоп, данные сохранены.";
+        this.lastStatus = "engine.status.session_end";
         this.endReason = "session_end";
         this.running = false;
         break;
@@ -276,8 +277,8 @@ export class Collector {
         this.endReason = this.abortReason;
         this.lastStatus =
           this.abortReason === "empty_streak"
-            ? "❌ Стоп: пустые посты — селекторы сломаны."
-            : "❌ Стоп: серия ошибок. Проверьте лог.";
+            ? "engine.status.empty_streak"
+            : "engine.status.error_streak";
         this.running = false;
         break;
       }
@@ -308,7 +309,7 @@ export class Collector {
         lastHeight = h;
       }
       if (stale >= this.cfg.staleLimit) {
-        this.lastStatus = "Конец ленты / простой. Стоп.";
+        this.lastStatus = "engine.status.end_of_feed";
         this.endReason = this.endReason || "session_end";
         this.running = false;
         break;
@@ -317,9 +318,9 @@ export class Collector {
 
     await this.persist();
     const gained = this.collected.size - startCount;
-    void this.log.info("loop", "Сессия завершена", { reason: this.endReason || "session_end", gained, total: this.collected.size });
+    void this.log.coded("info", "loop", { code: "log.session_finished" }, { reason: this.endReason || "session_end", gained, total: this.collected.size });
     if (this.endReason !== "cutoff" && gained === 0) {
-      void this.log.warn("loop", "Сессия не собрала новых постов — проверьте селекторы");
+      void this.log.coded("warn", "loop", { code: "log.no_new_posts" });
     }
     if (this.autoMode) {
       try {

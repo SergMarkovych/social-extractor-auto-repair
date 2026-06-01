@@ -130,6 +130,8 @@ export interface LogEntry {
   level: LogLevel;
   where: string;
   msg: string;
+  code?: string;
+  params?: Record<string, string | number>;
   profile?: string | null;
   url?: string;
   session?: string;

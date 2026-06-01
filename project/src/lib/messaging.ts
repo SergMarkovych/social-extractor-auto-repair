@@ -12,6 +12,7 @@ import type {
   SchedulerState,
   DomSnapshot,
 } from "./types";
+import type { Language } from "./i18n";
 
 // ---- popup -> content -----------------------------------------------------
 export type ContentMessage =
@@ -20,8 +21,8 @@ export type ContentMessage =
   | { type: "EXPORT" }
   | { type: "STATUS" }
   | { type: "PING" }
-  | { type: "TEST"; cfg: RuntimeConfig }
-  | { type: "FIELD_MAP"; cfg: RuntimeConfig }
+  | { type: "TEST"; cfg: RuntimeConfig; lang?: Language }
+  | { type: "FIELD_MAP"; cfg: RuntimeConfig; lang?: Language }
   | { type: "DOM_SNAPSHOT"; cfg: RuntimeConfig }
   | { type: "SET_FIELDS"; fields: Record<string, boolean> }
   | { type: "GET_LOG" }

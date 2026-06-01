@@ -18,6 +18,7 @@ import {
   getComments,
   fieldRegistry,
 } from "./parser";
+import { t, MESSAGES, type Language } from "../../lib/i18n";
 
 function safeCount(sel: string): number {
   if (!sel) return 0;
@@ -45,7 +46,7 @@ export function looksBlocked(cfg: RuntimeConfig): boolean {
   return false;
 }
 
-export function runTest(cfg: RuntimeConfig): TestReport {
+export function runTest(cfg: RuntimeConfig, lang: Language = "en"): TestReport {
   const report: TestReport = { ok: true, errors: [], warnings: [], info: [], samples: [] };
 
   const selFields: Record<string, string> = {
@@ -57,20 +58,20 @@ export function runTest(cfg: RuntimeConfig): TestReport {
   };
   for (const [name, sel] of Object.entries(selFields)) {
     const c = safeCount(sel);
-    if (c === -1) report.errors.push(`Селектор ${name} некорректен (синтаксис): "${sel}"`);
-    else report.info.push(`${name}: найдено ${c} элем.`);
+    if (c === -1) report.errors.push(t("test.selectorInvalid", lang, { name, sel }));
+    else report.info.push(t("test.selectorCount", lang, { name, count: c }));
   }
 
   let posts: HTMLElement[] = [];
   try {
     posts = topLevelPosts(cfg);
   } catch (e) {
-    report.errors.push("topLevelPosts() упал: " + (e as Error).message);
+    report.errors.push(t("test.topLevelCrash", lang, { error: (e as Error).message }));
   }
   if (!posts.length) {
-    report.errors.push(`Постов не найдено по postSelector="${cfg.postSelector}". Проверьте селектор в DevTools.`);
+    report.errors.push(t("test.no_posts", lang, { sel: cfg.postSelector }));
   } else {
-    report.info.push(`Постов верхнего уровня на странице: ${posts.length}`);
+    report.info.push(t("test.top_posts", lang, { count: posts.length }));
   }
 
   let gotAuthor = 0, gotText = 0, gotTime = 0, gotPerma = 0;
@@ -87,53 +88,55 @@ export function runTest(cfg: RuntimeConfig): TestReport {
     if (text) gotText++;
     if (parsed.ts) gotTime++;
     if (parsed.permalink) gotPerma++;
+    const empty = t("report.empty", lang);
     report.samples.push({
       index: i + 1,
-      author: author || "(пусто)",
-      textPreview: (text || "(пусто)").slice(0, 120),
-      timeLabel: parsed.label || "(пусто)",
-      tsParsed: parsed.ts ? new Date(parsed.ts).toISOString().slice(0, 10) : "(не распознана)",
-      permalink: parsed.permalink || "(нет)",
+      author: author || empty,
+      textPreview: (text || empty).slice(0, 120),
+      timeLabel: parsed.label || empty,
+      tsParsed: parsed.ts ? new Date(parsed.ts).toISOString().slice(0, 10) : t("report.notRecognized", lang),
+      permalink: parsed.permalink || t("report.none", lang),
       commentsFound: comments.length,
     });
   });
 
   if (posts.length) {
-    if (!gotAuthor) report.warnings.push(`authorSelector="${cfg.authorSelector}" не дал автора ни на одном из первых постов.`);
-    if (!gotText) report.errors.push(`textSelector="${cfg.textSelector}" не дал текста — сбор будет пустым.`);
-    if (!gotTime) report.warnings.push("Дата не распознаётся как абсолютная (ts). Отсечка по дате/авто-стоп по периоду НЕ сработают.");
-    if (!gotPerma) report.warnings.push("permalink не извлекается → дедуп по хешу автор+текст (слабее).");
+    if (!gotAuthor) report.warnings.push(t("test.author_missing", lang, { sel: cfg.authorSelector }));
+    if (!gotText) report.errors.push(t("test.text_missing", lang, { sel: cfg.textSelector }));
+    if (!gotTime) report.warnings.push(t("test.date_unrecognized", lang));
+    if (!gotPerma) report.warnings.push(t("test.permalink_missing", lang));
   }
 
-  const btnChecks: Record<string, string[]> = {
-    "развернуть (expandTexts)": cfg.expandTexts,
-    "ещё комментарии (moreCommentsTexts)": cfg.moreCommentsTexts,
-    "ещё ответы (moreRepliesTexts)": cfg.moreRepliesTexts,
-  };
-  for (const [label, needles] of Object.entries(btnChecks)) {
+  const btnChecks: { code: string; needles: string[] }[] = [
+    { code: "test.btn.expand", needles: cfg.expandTexts },
+    { code: "test.btn.moreComments", needles: cfg.moreCommentsTexts },
+    { code: "test.btn.moreReplies", needles: cfg.moreRepliesTexts },
+  ];
+  for (const { code, needles } of btnChecks) {
+    const label = t(code, lang);
     let found = 0;
     try { found = findButtons(document.body, needles).length; } catch { /* ignore */ }
-    report.info.push(`Кнопки "${label}": найдено ${found} (тексты: ${(needles || []).join(", ") || "—"})`);
-    if (!found) report.warnings.push(`Кнопок "${label}" не найдено. Поправьте тексты под язык/вёрстку.`);
+    report.info.push(t("test.buttons", lang, { label, count: found, texts: (needles || []).join(", ") || t("report.none", lang) }));
+    if (!found) report.warnings.push(t("test.buttons_missing", lang, { label }));
   }
 
-  if (looksBlocked(cfg)) report.errors.push("⚠️ Сейчас индикатор капчи/чекпоинта. Сбор запускать НЕЛЬЗЯ.");
-  else report.info.push("Индикаторов капчи/блокировки не видно.");
+  if (looksBlocked(cfg)) report.errors.push(t("test.blocked_now", lang));
+  else report.info.push(t("test.not_blocked", lang));
 
-  if (cfg.minStep < 3000) report.warnings.push(`minStep=${cfg.minStep}мс очень мал — риск выглядеть ботом. ≥3000.`);
-  if (cfg.maxStep < cfg.minStep) report.errors.push("maxStep меньше minStep — задержки сломаны.");
-  if (cfg.scrollBackChance < 0 || cfg.scrollBackChance > 1) report.warnings.push("scrollBackChance вне 0..1.");
+  if (cfg.minStep < 3000) report.warnings.push(t("test.minstep_low", lang, { minStep: cfg.minStep }));
+  if (cfg.maxStep < cfg.minStep) report.errors.push(t("test.maxstep_lt_minstep", lang));
+  if (cfg.scrollBackChance < 0 || cfg.scrollBackChance > 1) report.warnings.push(t("test.scrollback_range", lang));
 
   report.ok = report.errors.length === 0;
   report.verdict = report.ok
     ? report.warnings.length
-      ? "РАБОТАЕТ С ПРЕДУПРЕЖДЕНИЯМИ"
-      : "ВСЁ ОК — можно запускать сбор"
-    : "ЕСТЬ КРИТИЧЕСКИЕ ОШИБКИ — чините селекторы";
+      ? t("verdict.worksWithWarnings", lang)
+      : t("verdict.allOk", lang)
+    : t("verdict.criticalErrors", lang);
   return report;
 }
 
-export function fieldMap(cfg: RuntimeConfig): FieldMapResult {
+export function fieldMap(cfg: RuntimeConfig, lang: Language = "en"): FieldMapResult {
   const reg = fieldRegistry(cfg);
   const selected = cfg.fields || null;
   let posts: HTMLElement[] = [];
@@ -162,9 +165,11 @@ export function fieldMap(cfg: RuntimeConfig): FieldMapResult {
     } else {
       collect = meta.core || rate > 0;
     }
+    const descKey = "field." + name;
+    const desc = MESSAGES[lang][descKey] !== undefined ? t(descKey, lang) : meta.desc;
     fields.push({
       field: name,
-      desc: meta.desc,
+      desc,
       core: meta.core,
       available: rate > 0,
       fillRate: Math.round(rate * 100),

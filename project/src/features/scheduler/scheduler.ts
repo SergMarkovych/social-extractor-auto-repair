@@ -16,14 +16,16 @@ import {
   appendLog,
 } from "../../lib/storage";
 import { sendToTab } from "../../lib/messaging";
+import { t } from "../../lib/i18n";
 
 export const ALARM = "fb_next_session";
 
-async function bgLog(
+async function bgLogCoded(
   level: "error" | "warn" | "info",
   where: string,
-  message: string,
+  code: string,
   profKey: string | undefined,
+  params?: Record<string, string | number>,
   extra?: Record<string, unknown>,
 ): Promise<void> {
   try {
@@ -31,8 +33,27 @@ async function bgLog(
       t: new Date().toISOString(),
       level,
       where: "bg:" + where,
-      msg: String(message || "").slice(0, 500),
+      msg: t(code, "en", params).slice(0, 500),
+      code,
+      params,
       ...(extra || {}),
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+async function bgLogError(
+  where: string,
+  message: string,
+  profKey: string | undefined,
+): Promise<void> {
+  try {
+    await appendLog(profKey || "default", {
+      t: new Date().toISOString(),
+      level: "error",
+      where: "bg:" + where,
+      msg: String(message || "").slice(0, 500),
     });
   } catch {
     /* ignore */
@@ -102,15 +123,15 @@ export async function runSession(): Promise<void> {
       auto: true,
     });
     if (!resp) {
-      await bgLog("warn", "runSession", "Вкладка не отвечает, перенос сессии", s.cfg.key);
+      await bgLogCoded("warn", "runSession", "sched.tab_unresponsive", s.cfg.key);
       chrome.alarms.create(ALARM, { delayInMinutes: rand(s.pauseMinMin, s.pauseMaxMin) });
       return;
     }
-    await bgLog("info", "runSession", "Сессия запущена планировщиком", s.cfg.key, {
+    await bgLogCoded("info", "runSession", "sched.session_started_by_scheduler", s.cfg.key, undefined, {
       sessionsToday: s.sessionsToday,
     });
   } catch (e) {
-    await bgLog("error", "runSession", (e as Error)?.message || String(e), s.cfg.key);
+    await bgLogError("runSession", (e as Error)?.message || String(e), s.cfg.key);
     chrome.alarms.create(ALARM, { delayInMinutes: rand(s.pauseMinMin, s.pauseMaxMin) });
   }
 }
@@ -127,23 +148,36 @@ export async function onSessionDone(reason: EndReason, count: number): Promise<v
     await chrome.alarms.clear(ALARM);
     await sendToTab(s.tabId, { type: "EXPORT" });
 
-    const msgByReason: Record<string, string> = {
-      cutoff: `Дошли до даты отсечки. Постов: ${count}`,
-      blocked: "Остановлено: похоже на капчу/чекпоинт.",
-      empty_streak: "Остановлено: пустые посты — селекторы сломаны.",
-      error_streak: "Остановлено: серия ошибок подряд.",
+    const codeByReason: Record<string, string> = {
+      cutoff: "sched.reached_cutoff",
+      blocked: "sched.blocked",
+      empty_streak: "sched.empty_streak",
+      error_streak: "sched.error_streak",
     };
+    const reasonCode = codeByReason[reason];
+    const reasonParams = reason === "cutoff" ? { count } : undefined;
+    const reasonText = reasonCode ? t(reasonCode, "en", reasonParams) : t("sched.notify_done", "en");
     try {
       chrome.notifications.create({
         type: "basic",
         iconUrl: "icon/128.png",
-        title: "Авто-сбор остановлен",
-        message: msgByReason[reason] || "Сбор завершён.",
+        title: t("sched.notify_title", "en"),
+        message: reasonText,
       });
     } catch {
       /* notifications optional */
     }
-    await bgLog(reason === "cutoff" ? "info" : "error", "onSessionDone", msgByReason[reason] || reason, s.cfg.key);
+    if (reasonCode) {
+      await bgLogCoded(
+        reason === "cutoff" ? "info" : "error",
+        reason === "blocked" ? "onSessionDone.blocked" : "onSessionDone",
+        reasonCode,
+        s.cfg.key,
+        reasonParams,
+      );
+    } else {
+      await bgLogError("onSessionDone", reason, s.cfg.key);
+    }
     return;
   }
 
