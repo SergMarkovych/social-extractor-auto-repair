@@ -102,9 +102,9 @@ export const SITE_PRESETS: SitePreset[] = [
     hostPattern: /(^|\.)habr\.com$/i,
     config: {
       postSelector: "article",
-      authorSelector: 'a[href*="/users/"]',
+      authorSelector: "a.tm-user-info__username",
       textSelector: ".article-formatted-body",
-      permalinkSelector: 'a[href*="/articles/"]',
+      permalinkSelector: "a.tm-title__link",
       timeSelector: "time",
       expandTexts: ["читать далее", "read more"],
       moreCommentsTexts: ["комментари", "comment"],
@@ -146,4 +146,25 @@ export function makeProfile(label: string, url: string): Profile {
 /** Apply a humanity preset to a profile, returning the updated copy. */
 export function applyPreset(profile: Profile, preset: HumanityPreset): Profile {
   return { ...profile, humanity: preset, ...HUMANITY_PRESETS[preset] };
+}
+
+const FB_DEFAULT_SELECTORS = {
+  postSelector: DEFAULT_CONFIG.postSelector,
+  authorSelector: DEFAULT_CONFIG.authorSelector,
+  textSelector: DEFAULT_CONFIG.textSelector,
+  permalinkSelector: DEFAULT_CONFIG.permalinkSelector,
+  timeSelector: DEFAULT_CONFIG.timeSelector,
+} as const;
+
+export function healProfileSelectors(profile: Profile): Profile {
+  const preset = presetForHost(profile.urlMatch);
+  if (!preset) return profile;
+  const untouched =
+    profile.postSelector === FB_DEFAULT_SELECTORS.postSelector &&
+    profile.authorSelector === FB_DEFAULT_SELECTORS.authorSelector &&
+    profile.textSelector === FB_DEFAULT_SELECTORS.textSelector &&
+    profile.permalinkSelector === FB_DEFAULT_SELECTORS.permalinkSelector &&
+    profile.timeSelector === FB_DEFAULT_SELECTORS.timeSelector;
+  if (!untouched) return profile;
+  return { ...profile, ...preset.config };
 }

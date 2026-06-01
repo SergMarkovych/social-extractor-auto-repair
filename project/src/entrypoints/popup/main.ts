@@ -27,7 +27,13 @@ import {
   getActiveRepairJob,
   setActiveRepairJob,
 } from "../../lib/storage";
-import { DEFAULT_CONFIG, HUMANITY_PRESETS, makeProfile, defaultSchedule } from "../../lib/config";
+import {
+  DEFAULT_CONFIG,
+  HUMANITY_PRESETS,
+  makeProfile,
+  defaultSchedule,
+  healProfileSelectors,
+} from "../../lib/config";
 import { HELP, RISK_NOTE, platformForHost } from "../../lib/popup-data";
 import { collectSystemMetrics, fmtBytes, type SystemMetrics } from "../../lib/system";
 import { t, type Language } from "../../lib/i18n";
@@ -215,6 +221,15 @@ async function loadState(): Promise<void> {
   for (const k of Object.keys(state.profiles)) {
     if (!state.profiles[k].key) state.profiles[k].key = k;
   }
+  let healed = false;
+  for (const k of Object.keys(state.profiles)) {
+    const next = healProfileSelectors(state.profiles[k]);
+    if (next !== state.profiles[k]) {
+      state.profiles[k] = next;
+      healed = true;
+    }
+  }
+  if (healed) await setProfiles(state.profiles);
 }
 async function persist(): Promise<void> {
   await setProfiles(state.profiles);

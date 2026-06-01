@@ -12,7 +12,7 @@ export default defineConfig({
     name: "Generic Social Extractor",
     description:
       "Configurable profile-based collector with auto-resuming sessions. Personal analysis only.",
-    version: "1.1.0",
+    version: "1.1.1",
     default_locale: "en",
     permissions: ["storage", "tabs", "alarms", "notifications", "scripting"],
     host_permissions: [
