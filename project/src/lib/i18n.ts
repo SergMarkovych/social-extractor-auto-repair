@@ -883,9 +883,5 @@ export function t(key: string, lang: Language, params?: Record<string, string | 
 }
 
 export function resolveDefaultLanguage(): Language {
-  const ui =
-    (typeof chrome !== "undefined" && chrome.i18n?.getUILanguage?.()) ||
-    (typeof navigator !== "undefined" ? navigator.language : "") ||
-    "";
-  return /^ru/i.test(ui) ? "ru" : "en";
+  return "en";
 }
