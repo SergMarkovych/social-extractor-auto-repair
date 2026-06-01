@@ -42,7 +42,12 @@ function findButtons(root: ParentNode, needles: string[]): Element[] {
 export function looksBlocked(cfg: RuntimeConfig): boolean {
   const t = (document.body.innerText || "").toLowerCase();
   if ((cfg.blockedTexts || []).some((s) => s && t.includes(s.toLowerCase()))) return true;
-  if (document.querySelector('iframe[src*="captcha"]')) return true;
+  const frames = document.querySelectorAll<HTMLElement>('iframe[src*="captcha"]');
+  for (const f of frames) {
+    if (/api2\/anchor/.test(f.getAttribute("src") || "")) continue;
+    const r = f.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return true;
+  }
   return false;
 }
 

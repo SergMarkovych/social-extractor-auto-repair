@@ -127,3 +127,69 @@ test("verify habr selectors against the live DOM", async () => {
   expect(postCount).toBeGreaterThan(0);
   await page.close();
 });
+
+const captchaBlocked = () => {
+  const frames = document.querySelectorAll<HTMLElement>('iframe[src*="captcha"]');
+  for (const f of frames) {
+    if (/api2\/anchor/.test(f.getAttribute("src") || "")) continue;
+    const r = f.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return true;
+  }
+  return false;
+};
+
+test("captcha-iframe block signal is FALSE on live habr (or stubbed fallback)", async () => {
+  const page = await browser.newPage();
+  await page.setExtraHTTPHeaders({
+    "Accept-Language": "ru,en;q=0.9",
+    "User-Agent":
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+  });
+
+  await page.setContent(
+    "<!doctype html><body><iframe src='https://www.google.com/recaptcha/api2/aframe' style='display:none'></iframe></body>",
+  );
+  expect(await page.evaluate(captchaBlocked), "hidden captcha iframe must NOT block").toBe(false);
+
+  await page.setContent(
+    "<!doctype html><body><iframe src='https://www.google.com/recaptcha/api2/anchor' style='width:300px;height:65px'></iframe></body>",
+  );
+  expect(await page.evaluate(captchaBlocked), "always-present reCAPTCHA anchor badge must NOT block").toBe(false);
+
+  await page.setContent(
+    "<!doctype html><body><iframe src='https://www.google.com/recaptcha/api2/bframe' style='width:400px;height:580px'></iframe></body>",
+  );
+  expect(await page.evaluate(captchaBlocked), "visibly rendered captcha challenge frame MUST block").toBe(true);
+
+  const reachable: string[] = [];
+  for (const url of [...PAGES, "https://habr.com/ru/articles/1041924/"]) {
+    if (await tryGoto(page, url)) reachable.push(url);
+  }
+
+  if (!reachable.length) {
+    console.log("[captcha-block] habr unreachable; stubbed DOM assertions covered the fix (hidden->ok, visible->block)");
+    await page.close();
+    return;
+  }
+
+  for (const url of reachable) {
+    await tryGoto(page, url);
+    await page.waitForTimeout(1500);
+    const probe = await page.evaluate(() => {
+      let visible = 0;
+      const all = document.querySelectorAll('iframe[src*="captcha"]').length;
+      for (const cap of document.querySelectorAll('iframe[src*="captcha"]')) {
+        const r = (cap as HTMLElement).getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) visible++;
+      }
+      return { all, visible };
+    });
+    const blocked = await page.evaluate(captchaBlocked);
+    console.log(
+      `[captcha-block] ${url} -> captcha iframes total=${probe.all} rendered=${probe.visible} blocked=${blocked}`,
+    );
+    expect(blocked, `looksBlocked captcha signal must be false on ${url}`).toBe(false);
+  }
+
+  await page.close();
+});

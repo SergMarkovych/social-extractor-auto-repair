@@ -114,6 +114,10 @@ function defaultFacebookProfile(): Profile {
 
 // --- tab + URL helpers ------------------------------------------------------
 async function activeTab(): Promise<chrome.tabs.Tab> {
+  if (new URLSearchParams(location.search).has("pinned")) {
+    const [t] = await chrome.tabs.query({ active: true, lastFocusedWindow: true, windowType: "normal" });
+    if (t) return t;
+  }
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   return tab;
 }
@@ -988,6 +992,21 @@ function bind(): void {
     updateRiskWarning();
     await refreshOnboard();
   });
+  $("pin")?.addEventListener("click", async () => {
+    const wins = await chrome.windows.getAll({ populate: true, windowTypes: ["popup"] });
+    const existing = wins.find((w) => w.tabs?.some((t) => (t.url || "").includes("popup.html?pinned=1")));
+    if (existing?.id != null) { await chrome.windows.update(existing.id, { focused: true }); return; }
+    await chrome.windows.create({
+      url: chrome.runtime.getURL("popup.html?pinned=1"),
+      type: "popup",
+      width: 380,
+      height: 720,
+    });
+  });
+  if (new URLSearchParams(location.search).has("pinned")) {
+    const pinBtn = $("pin");
+    if (pinBtn) pinBtn.style.display = "none";
+  }
   $("humanity")?.addEventListener("change", (e) =>
     applyPresetToForm((e.target as HTMLSelectElement).value),
   );

@@ -30,6 +30,7 @@ export const MESSAGES: Record<Language, Record<string, string>> = {
     "tab.log": "Log",
     "tab.debug": "Debug",
     "tab.admin": "Admin",
+    "ui.pin": "Open in a window (stays open when you click away)",
     "tab.profiles": "Profiles",
     "tab.system": "System",
 
@@ -462,6 +463,7 @@ export const MESSAGES: Record<Language, Record<string, string>> = {
     "tab.log": "Лог",
     "tab.debug": "Debug",
     "tab.admin": "Админ",
+    "ui.pin": "Открыть в окне (не закроется при клике мимо)",
     "tab.profiles": "Profiles",
     "tab.system": "System",
 
