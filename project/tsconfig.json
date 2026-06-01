@@ -4,5 +4,6 @@
     "strict": true,
     "noUncheckedIndexedAccess": false,
     "skipLibCheck": true
-  }
+  },
+  "exclude": ["../.output", ".output", "tests/e2e"]
 }

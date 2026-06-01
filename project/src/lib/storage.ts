@@ -22,6 +22,7 @@ const K = {
   activeProfile: "activeProfile",
   scheduler: "scheduler_state",
   language: "language_pref",
+  repairJob: "active_repair_job",
   buffer: (key: string) => `extract_buffer__${sanitize(key)}`,
   log: (key: string) => `extract_log__${sanitize(key)}`,
 } as const;
@@ -150,6 +151,18 @@ export async function getLanguagePreference(): Promise<Language> {
 
 export async function setLanguagePreference(lang: Language): Promise<void> {
   await chrome.storage.local.set({ [K.language]: lang });
+}
+
+// --- active repair job (global, survives popup close/reopen) ----------------
+export async function getActiveRepairJob(): Promise<string | null> {
+  const g = await chrome.storage.local.get(K.repairJob);
+  const v = g[K.repairJob];
+  return typeof v === "string" && v ? v : null;
+}
+
+export async function setActiveRepairJob(id: string | null): Promise<void> {
+  if (id) await chrome.storage.local.set({ [K.repairJob]: id });
+  else await chrome.storage.local.remove(K.repairJob);
 }
 
 export const storageKeys = K;
