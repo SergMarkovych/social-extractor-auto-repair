@@ -7,3 +7,7 @@ node_modules/
 incoming/*
 !incoming/README.md
 verdict_*.txt
+
+# playwright e2e artifacts
+test-results/
+playwright-report/
