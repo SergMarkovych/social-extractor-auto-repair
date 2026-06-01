@@ -65,6 +65,7 @@ let currentUrl = "";
 let bufferCountForActive = 0;
 let debugTimer: ReturnType<typeof setInterval> | null = null;
 let resumeRepairPoll: ((jobId: string) => Promise<void>) | null = null;
+let refreshRepairFromStore: (() => Promise<void>) | null = null;
 
 function setStatus(text: string): void {
   const el = $("status");
@@ -977,10 +978,12 @@ function switchTab(name: string): void {
   document.querySelectorAll<HTMLElement>(".tab-section").forEach((sec) =>
     sec.classList.toggle("active", sec.dataset.section === name),
   );
+  setStatus(t("status.ready", lang));
   if (name === "debug") startDebugPolling();
   else stopDebugPolling();
   if (name === "admin") switchAdminSub("profiles");
   if (name === "test") void refreshSiteAccess();
+  if (name === "log" && refreshRepairFromStore) void refreshRepairFromStore();
 }
 
 // --- wire up events ---------------------------------------------------------
@@ -1203,31 +1206,55 @@ function bind(): void {
       : "";
   });
 
+  let repairPolling = false;
+
+  async function fetchRepairStatusOnce(jobId: string): Promise<boolean> {
+    const r = await fetch(`${AGENT}/status?job=${encodeURIComponent(jobId)}`);
+    const s = await r.json();
+    if (s.state === "done") {
+      await setActiveRepairJob(null);
+      repairStatus("✅ " + (s.verdict || t("repair.doneDefault", lang)), "ok");
+      return true;
+    }
+    if (s.state === "error") {
+      await setActiveRepairJob(null);
+      repairStatus("⚠️ " + (s.verdict || t("repair.errDefault", lang)), "err");
+      return true;
+    }
+    repairStatus(t("repair.working", lang, { step: s.step || "" }).trim(), "work");
+    return false;
+  }
+
   async function pollStatus(jobId: string): Promise<void> {
-    for (let i = 0; i < 600; i++) { // up to ~20 min, every 2s
-      if (i > 0) await new Promise((r) => setTimeout(r, 2000));
-      try {
-        const r = await fetch(`${AGENT}/status?job=${encodeURIComponent(jobId)}`);
-        const s = await r.json();
-        if (s.state === "working") {
-          repairStatus(t("repair.working", lang, { step: s.step || "" }).trim(), "work");
-        } else if (s.state === "done") {
-          await setActiveRepairJob(null);
-          repairStatus("✅ " + (s.verdict || t("repair.doneDefault", lang)), "ok");
-          return;
-        } else if (s.state === "error") {
-          await setActiveRepairJob(null);
-          repairStatus("⚠️ " + (s.verdict || t("repair.errDefault", lang)), "err");
+    if (repairPolling) return;
+    repairPolling = true;
+    try {
+      for (let i = 0; i < 600; i++) {
+        if (i > 0) await new Promise((r) => setTimeout(r, 2000));
+        try {
+          if (await fetchRepairStatusOnce(jobId)) return;
+        } catch {
+          repairStatus(t("repair.agentNoResponse", lang), "err");
           return;
         }
-      } catch {
-        repairStatus(t("repair.agentNoResponse", lang), "err");
-        return;
       }
+      repairStatus(t("repair.tooLong", lang), "err");
+    } finally {
+      repairPolling = false;
     }
-    repairStatus(t("repair.tooLong", lang), "err");
   }
   resumeRepairPoll = pollStatus;
+
+  refreshRepairFromStore = async () => {
+    const jobId = await getActiveRepairJob();
+    if (!jobId) return;
+    try {
+      const terminal = await fetchRepairStatusOnce(jobId);
+      if (!terminal && !repairPolling) void pollStatus(jobId);
+    } catch {
+      repairStatus(t("repair.agentNoResponse", lang), "err");
+    }
+  };
 
   $("repairSend")?.addEventListener("click", async () => {
     const msgEl = $("repairMsg") as HTMLTextAreaElement | null;
@@ -1395,10 +1422,7 @@ async function init(): Promise<void> {
   await refreshOnboard(info);
   await refreshSiteAccess();
   const pendingJob = await getActiveRepairJob();
-  if (pendingJob && resumeRepairPoll) {
-    switchTab("log");
-    void resumeRepairPoll(pendingJob);
-  }
+  if (pendingJob) switchTab("log");
 }
 
 void init();
