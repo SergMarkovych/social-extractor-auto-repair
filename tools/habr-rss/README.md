@@ -9,6 +9,15 @@ Facebook-feed DOM scraper; pointing it at habr was fragile (selectors break, the
 feed can serve a challenge, progress is invisible). habr publishes RSS, which
 makes all of that machinery unnecessary for articles.
 
+## Easiest way — no terminal (Windows)
+
+**Double-click `collect.cmd`.** It collects the latest habr articles *with full
+text*, saves them to `habr-articles.json` next to it, and opens the file. Run it
+again any time — it adds new articles and skips duplicates. (Needs Node.js
+installed once, from https://nodejs.org.)
+
+Everything below is for running it from a terminal / customizing it.
+
 ## Requirements
 
 Node 18+ (uses native `fetch` and ES modules). No `npm install` needed.
