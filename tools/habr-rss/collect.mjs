@@ -23,6 +23,8 @@ import { writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 const UA = "habr-rss-collector/1.0 (+personal article archive)";
+const BROWSER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const DEFAULT_FEED = "https://habr.com/ru/rss/articles/?fl=ru";
 
 function arg(name, def) {
@@ -34,6 +36,8 @@ const feedUrl = arg("url", DEFAULT_FEED);
 const outFile = arg("out", "habr-articles.json");
 const format = (arg("format", "json") || "json").toLowerCase();
 const max = Number(arg("max", "0")) || 0;
+const full = process.argv.includes("--full");
+const delayMs = Number(arg("delay", "400")) || 400;
 
 function decodeText(s) {
   return s
@@ -91,8 +95,56 @@ function parseItems(xml) {
   return items;
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function htmlToText(html) {
+  return html
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/<\s*(br|\/p|\/div|\/li|\/h[1-6]|\/tr)\s*>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "• ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&laquo;/g, "«")
+    .replace(/&raquo;/g, "»")
+    .replace(/&mdash;/g, "—")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+// habr SSRs the body into <div class="...article-formatted-body...">. Depth-scan
+// from that opening div, balancing nested <div>s, and return its inner HTML.
+function extractBodyHtml(html) {
+  const open = html.match(/<div[^>]*class="[^"]*article-formatted-body[^"]*"[^>]*>/i);
+  if (!open) return "";
+  const start = open.index + open[0].length;
+  const re = /<\/?div\b[^>]*>/gi;
+  re.lastIndex = start;
+  let depth = 1;
+  let m;
+  while ((m = re.exec(html))) {
+    if (m[0].startsWith("</")) {
+      if (--depth === 0) return html.slice(start, m.index);
+    } else depth++;
+  }
+  return html.slice(start);
+}
+
+async function fetchFullText(link) {
+  const res = await fetch(link, {
+    headers: { "User-Agent": BROWSER_UA, "Accept-Language": "ru,en;q=0.9" },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return htmlToText(extractBodyHtml(await res.text()));
+}
+
 function toCsv(rows) {
-  const cols = ["date", "author", "title", "link", "hubs", "summary"];
+  const cols = ["date", "author", "title", "link", "hubs", "summary", "text"];
   const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const head = cols.join(",");
   const body = rows.map((r) =>
@@ -132,6 +184,30 @@ async function main() {
   const added = fresh.filter((r) => !seen.has(r.id));
   const merged = format === "json" ? [...existing, ...added] : fresh;
 
+  // --full: fetch each current-feed article page and extract the body text,
+  // backfilling records that don't have it yet (bounded to the feed size, done
+  // sequentially with a polite delay between requests).
+  if (full) {
+    const byId = new Map(merged.map((r) => [r.id, r]));
+    const targets = fresh.map((r) => byId.get(r.id)).filter((r) => r && !r.text);
+    let okCount = 0;
+    let failCount = 0;
+    process.stdout.write(`Fetching full text for ${targets.length} article(s) `);
+    for (const r of targets) {
+      try {
+        r.text = await fetchFullText(r.link);
+        okCount++;
+        process.stdout.write(".");
+      } catch {
+        r.text = "";
+        failCount++;
+        process.stdout.write("x");
+      }
+      await sleep(delayMs);
+    }
+    process.stdout.write(`\nfull text: ${okCount} ok, ${failCount} failed\n`);
+  }
+
   const dir = dirname(outFile);
   if (dir && dir !== "." && !existsSync(dir)) mkdirSync(dir, { recursive: true });
   writeFileSync(outFile, format === "csv" ? toCsv(merged) : JSON.stringify(merged, null, 2), "utf8");
@@ -146,6 +222,7 @@ async function main() {
       console.log(`  - [${(r.date || "").slice(0, 10)}] ${r.author || "(no author)"} — ${r.title}`);
       console.log(`    ${r.link}`);
       if (r.hubs.length) console.log(`    hubs: ${r.hubs.slice(0, 5).join(", ")}`);
+      if (r.text) console.log(`    full text: ${r.text.length} chars`);
     }
   }
 }
