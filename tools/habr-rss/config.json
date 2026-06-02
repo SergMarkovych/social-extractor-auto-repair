@@ -1,0 +1,9 @@
+{
+  "hubs": [],
+  "feeds": [],
+  "fullText": true,
+  "format": "json",
+  "out": "habr-articles.json",
+  "max": 0,
+  "delayMs": 400
+}

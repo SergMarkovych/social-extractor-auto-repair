@@ -11,12 +11,31 @@ makes all of that machinery unnecessary for articles.
 
 ## Easiest way — no terminal (Windows)
 
-**Double-click `collect.cmd`.** It collects the latest habr articles *with full
-text*, saves them to `habr-articles.json` next to it, and opens the file. Run it
-again any time — it adds new articles and skips duplicates. (Needs Node.js
-installed once, from https://nodejs.org.)
+**Double-click `collect.cmd`.** It reads `config.json`, collects the articles
+*with full text + metadata*, saves them to `habr-articles.json` next to it, and
+opens the file. Run it again any time — it adds new articles and skips
+duplicates. (Needs Node.js installed once, from https://nodejs.org.)
 
-Everything below is for running it from a terminal / customizing it.
+## Configure (tags / hubs)
+
+Edit **`config.json`** — no code, no flags:
+
+```jsonc
+{
+  "hubs": ["python", "programming"],  // collect these hubs/tags (empty = all articles)
+  "feeds": [],                         // optional: explicit RSS URLs
+  "fullText": true,                    // fetch the full article body + metadata
+  "out": "habr-articles.json",
+  "max": 0,                            // 0 = no cap
+  "delayMs": 400                       // pause between article fetches
+}
+```
+
+A hub's **alias** is the last part of its habr URL: `habr.com/ru/hubs/`**`python`**`/`
+→ put `"python"` in `hubs`. Several hubs are merged and de-duplicated. Leave
+`hubs` empty to collect the all-articles feed.
+
+Everything below is for running it from a terminal.
 
 ## Requirements
 
@@ -37,13 +56,17 @@ node collect.mjs --format csv --out habr.csv
 # a specific feed (open the page on habr, click its RSS icon, paste the URL)
 node collect.mjs --url https://habr.com/ru/rss/articles/?fl=all
 
+# collect specific hubs/tags (overrides config.json)
+node collect.mjs --hubs python,programming
+
+# skip full body for a quick run (full text is ON by default)
+node collect.mjs --no-full
+
 # cap how many items to take this run
 node collect.mjs --max 10
-
-# also fetch each article's FULL body text (one polite request per article)
-node collect.mjs --full
-node collect.mjs --full --delay 800   # gentler pacing between page fetches
 ```
+
+CLI flags override `config.json`; `config.json` overrides built-in defaults.
 
 ## Output
 
@@ -54,10 +77,12 @@ JSON array (or CSV with the same columns). One record per article:
 | `id` / `link` | article URL (used as the dedup key) |
 | `title` | article title |
 | `author` | author (`dc:creator`) |
-| `date` | publish date, ISO-8601 |
+| `date` | publish date from the feed, ISO-8601 |
 | `hubs` | hub/category tags |
 | `summary` | lead/preview text, HTML stripped, up to 500 chars |
-| `text` | **full article body** (only with `--full`); HTML stripped to plain text |
+| `text` | **full article body** (when `fullText` on — the default); HTML stripped to plain text |
+| `datePublished` / `dateModified` | precise timestamps from the article (full mode) |
+| `image` | lead image URL (full mode) |
 
 ## Accumulation & dedup
 
