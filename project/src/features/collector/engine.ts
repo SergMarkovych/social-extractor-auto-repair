@@ -82,19 +82,29 @@ export class Collector {
     this.activeKey = nk;
   }
 
+  private bufferBytes = 0;
   async loadBuffer(): Promise<void> {
     try {
       for (const p of await loadBuffer(this.profileKey())) this.collected.set(p.id, p);
+      this.bufferBytes = JSON.stringify([...this.collected.values()]).length;
     } catch (e) {
       void this.log.err("loadBuffer", e);
     }
   }
   private async persist(): Promise<void> {
     try {
-      await saveBuffer(this.profileKey(), [...this.collected.values()]);
+      const arr = [...this.collected.values()];
+      await saveBuffer(this.profileKey(), arr);
+      this.bufferBytes = JSON.stringify(arr).length;
     } catch (e) {
       void this.log.err("saveBuffer", e);
     }
+  }
+
+  private reportProgress(running: boolean): void {
+    chrome.runtime
+      .sendMessage({ type: "PROGRESS", count: this.dbg.sessionGained, running })
+      .catch(() => {});
   }
   async clear(): Promise<void> {
     this.collected.clear();
@@ -235,6 +245,7 @@ export class Collector {
     const startCount = this.collected.size;
     this.dbg.sessionGained = 0; this.dbg.expandClicks = 0;
     void this.log.coded("info", "loop", { code: "log.session_started" }, { auto: this.autoMode, buffered: startCount });
+    this.reportProgress(true);
 
     while (this.running) {
       if (looksBlocked(this.cfg)) {
@@ -267,6 +278,7 @@ export class Collector {
             sawNew = true;
             newSinceSave++;
             this.dbg.sessionGained++;
+            this.reportProgress(true);
           }
         }
       } catch (e) {
@@ -317,6 +329,7 @@ export class Collector {
     }
 
     await this.persist();
+    this.reportProgress(false);
     const gained = this.collected.size - startCount;
     void this.log.coded("info", "loop", { code: "log.session_finished" }, { reason: this.endReason || "session_end", gained, total: this.collected.size });
     if (this.endReason !== "cutoff" && gained === 0) {
@@ -371,6 +384,7 @@ export class Collector {
       status: this.lastStatus,
       profile: this.profileKey(),
       total: this.collected.size,
+      bytes: this.bufferBytes,
       sessionGained: this.dbg.sessionGained,
       expandClicks: this.dbg.expandClicks,
       postsOnPage: this.dbg.postsOnPage,

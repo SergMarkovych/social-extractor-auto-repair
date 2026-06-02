@@ -49,7 +49,7 @@ const INVENTORY: Record<string, string[]> = {
     "saveEvery", "sessionLimitMin", "staleLimit", "maxEmptyStreak", "maxErrorStreak", "cutoff",
     "postSelector", "authorSelector", "textSelector", "permalinkSelector", "timeSelector",
     "expandTexts", "moreCommentsTexts", "moreRepliesTexts", "blockedTexts",
-    "language", "saveSettings",
+    "reapplyPreset", "language", "saveSettings",
   ],
   test: ["enableSite", "test", "fieldMap", "fields"],
   collect: [
@@ -219,4 +219,17 @@ test("Debug tab starts polling and rewrites the live-state panel against the act
   expect(after, "debug panel must rewrite from its placeholder once polling reaches a tab").not.toBe(placeholder);
   await target.close();
   await page.bringToFront();
+});
+
+test("PROGRESS messages drive the toolbar badge (live count, then clear) (AB#289)", async () => {
+  await page.bringToFront();
+  await page.evaluate(() => chrome.runtime.sendMessage({ type: "PROGRESS", count: 7, running: true }));
+  await page.waitForTimeout(300);
+  let txt = await serviceWorker.evaluate(() => chrome.action.getBadgeText({}));
+  expect(txt, "running PROGRESS shows the live count on the badge").toBe("7");
+
+  await page.evaluate(() => chrome.runtime.sendMessage({ type: "PROGRESS", count: 0, running: false }));
+  await page.waitForTimeout(300);
+  txt = await serviceWorker.evaluate(() => chrome.action.getBadgeText({}));
+  expect(txt, "done with zero collected clears the badge").toBe("");
 });

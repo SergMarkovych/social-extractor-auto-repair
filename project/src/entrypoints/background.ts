@@ -24,6 +24,11 @@ import {
   reconcileRegistrations,
 } from "../features/sites/site-access";
 
+function setBadge(count: number, running: boolean): void {
+  void chrome.action.setBadgeBackgroundColor({ color: running ? "#1a7f37" : "#777777" });
+  void chrome.action.setBadgeText({ text: count > 0 ? String(count) : running ? "·" : "" });
+}
+
 export default defineBackground(() => {
   chrome.runtime.onInstalled.addListener(() => {
     void migrate().then(() => reconcileSchedules());
@@ -58,6 +63,10 @@ export default defineBackground(() => {
           break;
         case "SESSION_DONE":
           await onSessionDone(m.reason, m.count);
+          sendResponse({ ok: true });
+          break;
+        case "PROGRESS":
+          setBadge(m.count, m.running);
           sendResponse({ ok: true });
           break;
         case "RECONCILE_SCHEDULES":
