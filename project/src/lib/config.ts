@@ -156,15 +156,36 @@ const FB_DEFAULT_SELECTORS = {
   timeSelector: DEFAULT_CONFIG.timeSelector,
 } as const;
 
+function sameTexts(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
 export function healProfileSelectors(profile: Profile): Profile {
   const preset = presetForHost(profile.urlMatch);
   if (!preset) return profile;
-  const untouched =
+
+  let healed = profile;
+
+  // Full heal: the profile was never customized for this site (all five
+  // selectors still the FB defaults) -> adopt the whole preset.
+  const selectorsUntouched =
     profile.postSelector === FB_DEFAULT_SELECTORS.postSelector &&
     profile.authorSelector === FB_DEFAULT_SELECTORS.authorSelector &&
     profile.textSelector === FB_DEFAULT_SELECTORS.textSelector &&
     profile.permalinkSelector === FB_DEFAULT_SELECTORS.permalinkSelector &&
     profile.timeSelector === FB_DEFAULT_SELECTORS.timeSelector;
-  if (!untouched) return profile;
-  return { ...profile, ...preset.config };
+  if (selectorsUntouched) healed = { ...healed, ...preset.config };
+
+  // Independent blockedTexts heal: looksBlocked() substring-matches blockedTexts
+  // against the whole page text, so the generic default (["captcha", ...]) false-
+  // blocks on sites whose normal content mentions those words (a tech site that
+  // discusses captchas). When the preset defines its own blockedTexts and the
+  // profile still carries the un-customized default, adopt the preset's value
+  // even if the selectors were hand-tuned (so the selector gate above didn't fire).
+  if (preset.config.blockedTexts !== undefined &&
+      sameTexts(healed.blockedTexts, DEFAULT_CONFIG.blockedTexts)) {
+    healed = { ...healed, blockedTexts: preset.config.blockedTexts };
+  }
+
+  return healed;
 }
