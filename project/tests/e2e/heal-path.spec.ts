@@ -209,3 +209,58 @@ test("popup heals a stale-FB habr profile to the habr preset, preserving customi
 
   await page.close();
 });
+
+test("blockedTexts heals to the preset even when selectors are already correct, but preserves a customized block list (AB#286)", async () => {
+  const habrPreset = habrPresetFromSource();
+  const habrSels = {
+    postSelector: habrPreset.postSelector,
+    authorSelector: habrPreset.authorSelector,
+    textSelector: habrPreset.textSelector,
+    permalinkSelector: habrPreset.permalinkSelector,
+    timeSelector: habrPreset.timeSelector,
+  };
+  const DEFAULT_BLOCKED = ["captcha", "security check", "проверка безопасности"];
+
+  // Two habr profiles whose selectors are ALREADY correct (so the selector gate
+  // does NOT fire) — isolating the independent blockedTexts heal:
+  //  - habrStaleBlocks: still carries the generic default blockedTexts -> must heal to [].
+  //  - habrCustomBlocks: user-customized blockedTexts -> must be left untouched.
+  const seed = {
+    profiles: {
+      habrStaleBlocks: { ...profile({ key: "habrStaleBlocks", urlMatch: "habr.com", ...habrSels }), blockedTexts: DEFAULT_BLOCKED },
+      habrCustomBlocks: { ...profile({ key: "habrCustomBlocks", urlMatch: "habr.com", ...habrSels }), blockedTexts: ["my-own-block-token"] },
+    },
+    activeProfile: "habrStaleBlocks",
+  };
+
+  await serviceWorker.evaluate(async (s) => {
+    await chrome.storage.local.set({ profiles: s.profiles, activeProfile: s.activeProfile });
+  }, seed);
+
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/popup.html`, { waitUntil: "domcontentloaded" });
+  await page
+    .waitForFunction(() => {
+      const sel = document.getElementById("profile") as HTMLSelectElement | null;
+      return !!sel && sel.options.length >= 2;
+    }, null, { timeout: 15_000 })
+    .catch(() => {});
+  await page.waitForTimeout(500);
+
+  const after = (await serviceWorker.evaluate(async () => {
+    const g = await chrome.storage.local.get("profiles");
+    return g.profiles;
+  })) as Record<string, SeedProfile & { blockedTexts: string[] }>;
+
+  console.log("[heal-path/blockedTexts] habrStaleBlocks.blockedTexts:", JSON.stringify(after.habrStaleBlocks.blockedTexts));
+  console.log("[heal-path/blockedTexts] habrCustomBlocks.blockedTexts:", JSON.stringify(after.habrCustomBlocks.blockedTexts));
+
+  // stale default -> healed to the habr preset's empty list (false-block fix).
+  expect(after.habrStaleBlocks.blockedTexts, "stale default blockedTexts must heal to []").toEqual([]);
+  // selectors were already correct and must stay correct (heal did not clobber).
+  expect(after.habrStaleBlocks.postSelector).toBe(habrSels.postSelector);
+  // a customized block list must survive untouched.
+  expect(after.habrCustomBlocks.blockedTexts, "customized blockedTexts must be preserved").toEqual(["my-own-block-token"]);
+
+  await page.close();
+});
