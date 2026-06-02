@@ -11,9 +11,9 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo Collecting habr articles ^(with full text^)...
+echo Collecting habr articles ^(settings from config.json^)...
 echo.
-node "collect.mjs" --full --out "habr-articles.json"
+node "collect.mjs"
 if errorlevel 1 (
   echo.
   echo Collection failed - see the messages above.
