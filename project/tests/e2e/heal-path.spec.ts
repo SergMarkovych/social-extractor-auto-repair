@@ -264,3 +264,42 @@ test("blockedTexts heals to the preset even when selectors are already correct, 
 
   await page.close();
 });
+
+test('"Re-apply site preset" button rewrites a wrong-selector habr profile to the preset (AB#289)', async () => {
+  const habrPreset = habrPresetFromSource();
+  // Wrong, non-FB-default selectors so auto-heal does NOT fire — isolating the button.
+  const seed = {
+    profiles: {
+      habrWrong: profile({ key: "habrWrong", urlMatch: "habr.com", postSelector: "div.wrong-post", permalinkSelector: "a.wrong-link" }),
+    },
+    activeProfile: "habrWrong",
+  };
+  await serviceWorker.evaluate(async (s) => {
+    await chrome.storage.local.set({ profiles: s.profiles, activeProfile: s.activeProfile });
+  }, seed);
+
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/popup.html`, { waitUntil: "domcontentloaded" });
+  await page
+    .waitForFunction(() => {
+      const sel = document.getElementById("profile") as HTMLSelectElement | null;
+      return !!sel && sel.options.length >= 1;
+    }, null, { timeout: 15_000 })
+    .catch(() => {});
+
+  await page.click('.tab[data-tab="settings"]');
+  await page.click("#reapplyPreset");
+  await page.waitForTimeout(400);
+
+  const after = (await serviceWorker.evaluate(async () => {
+    const g = await chrome.storage.local.get("profiles");
+    return g.profiles;
+  })) as Record<string, SeedProfile>;
+
+  console.log("[heal-path/reapply] after postSelector:", after.habrWrong.postSelector, "permalink:", after.habrWrong.permalinkSelector);
+  expect(after.habrWrong.postSelector, "postSelector reset to preset").toBe(habrPreset.postSelector);
+  expect(after.habrWrong.permalinkSelector, "permalinkSelector reset to preset").toBe(habrPreset.permalinkSelector);
+  expect(after.habrWrong.authorSelector, "authorSelector reset to preset").toBe(habrPreset.authorSelector);
+
+  await page.close();
+});

@@ -33,6 +33,7 @@ import {
   makeProfile,
   defaultSchedule,
   healProfileSelectors,
+  presetForHost,
 } from "../../lib/config";
 import { HELP, RISK_NOTE, platformForHost } from "../../lib/popup-data";
 import { collectSystemMetrics, fmtBytes, type SystemMetrics } from "../../lib/system";
@@ -927,7 +928,7 @@ function renderDebug(d: Record<string, unknown> | undefined): string {
   L.push(t("debug.statusLine", lang, { status: t(String(d.status || ""), lang) || dash }));
   if (d.endReason) L.push(t("debug.endReason", lang, { reason: String(d.endReason) }));
   L.push("", t("debug.profile", lang, { profile: String(d.profile) }));
-  L.push(t("debug.bufferLine", lang, { total: String(d.total), gained: String(d.sessionGained) }));
+  L.push(t("debug.bufferLine", lang, { total: String(d.total), size: fmtBytes(Number(d.bytes) || 0), gained: String(d.sessionGained) }));
   L.push(t("debug.cutoffLine", lang, { cutoff: (d.cutoff as string) || t("debug.unset", lang) }), "");
   L.push(t("debug.postsOnPage", lang, { count: String(d.postsOnPage) }));
   L.push(t("debug.streaks", lang, {
@@ -1013,6 +1014,15 @@ function bind(): void {
   $("humanity")?.addEventListener("change", (e) =>
     applyPresetToForm((e.target as HTMLSelectElement).value),
   );
+  $("reapplyPreset")?.addEventListener("click", async () => {
+    const preset = presetForHost(activeProfile().urlMatch);
+    if (!preset) { setStatus(t("status.noPresetForSite", lang)); return; }
+    Object.assign(state.profiles[state.activeProfile], preset.config);
+    await persist();
+    formFromProfile(activeProfile());
+    updateRiskWarning();
+    setStatus(t("status.presetReapplied", lang));
+  });
   $("language")?.addEventListener("change", async (e) => {
     lang = (e.target as HTMLSelectElement).value as Language;
     await setLanguagePreference(lang);
