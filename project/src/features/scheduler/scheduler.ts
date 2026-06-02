@@ -16,6 +16,7 @@ import {
   appendLog,
 } from "../../lib/storage";
 import { sendToTab } from "../../lib/messaging";
+import { healProfileSelectors } from "../../lib/config";
 import { t } from "../../lib/i18n";
 
 export const ALARM = "fb_next_session";
@@ -112,6 +113,12 @@ export async function runSession(): Promise<void> {
   }
 
   s.sessionsToday += 1;
+  // Heal a stale cfg snapshot frozen at startAuto() time: a scheduler state
+  // persisted across an extension update keeps its old cfg, so scheduled runs
+  // keep false-blocking on the generic blockedTexts default even after the
+  // stored profile was healed on popup open. Re-heal here; idempotent.
+  const healedCfg = healProfileSelectors(s.cfg) as RuntimeConfig;
+  if (healedCfg !== s.cfg) s.cfg = healedCfg;
   await setSchedulerState(s);
 
   try {
