@@ -1,0 +1,3 @@
+# collected output (user data) — never commit
+*.json
+*.csv
