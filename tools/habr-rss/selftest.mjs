@@ -7,6 +7,7 @@
 // future edit that breaks them fails loudly instead of silently producing junk.
 // ============================================================================
 import { parseItems, htmlToText, extractBodyHtml, parseJsonLd, renderHtml, toCsv, extractComments, fetchRetry } from "./collect.mjs";
+import { parseAtom } from "./reddit.mjs";
 
 let pass = 0;
 let fail = 0;
@@ -99,6 +100,23 @@ ok("extractComments author from alias", cm[0].author === "bob");
 ok("extractComments text stripped + decoded", cm[0].text === "Nice & clear");
 ok("extractComments keeps level + parentId for threading", cm[1].level === 1 && cm[1].parentId === 1);
 ok("extractComments keeps score", cm[0].score === 5 && cm[1].score === -1);
+
+// --- parseAtom: Reddit Atom RSS -> common record shape ----------------------
+const ATOM = `<feed><entry>
+<author><name>/u/dev</name><uri>x</uri></author>
+<category term="programming" label="r/programming"/>
+<title>Hello &amp; World</title>
+<published>2026-06-02T08:00:00+00:00</published>
+<link href="https://www.reddit.com/r/programming/comments/abc/hello/"/>
+<content type="html">&lt;div&gt;&lt;p&gt;Body with &amp;#39;quote&amp;#39;&lt;/p&gt;&lt;/div&gt;</content>
+</entry></feed>`;
+const ra = parseAtom(ATOM);
+ok("parseAtom parses one entry", ra.length === 1);
+ok("parseAtom decodes title entities", ra[0].title === "Hello & World");
+ok("parseAtom strips /u/ from author", ra[0].author === "dev");
+ok("parseAtom uses subreddit as hub", ra[0].hubs[0] === "programming");
+ok("parseAtom date -> ISO", ra[0].date.startsWith("2026-06-02T"));
+ok("parseAtom double-decodes content body", ra[0].text === "Body with 'quote'");
 
 // --- fetchRetry: recover from transient failures, then give up --------------
 {

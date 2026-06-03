@@ -126,6 +126,22 @@ is a one-shot export of the current feed (no merge).
 - The feed returns the most recent ~N articles per request; run on a schedule
   (cron / Task Scheduler) to accumulate history into the JSON store.
 
+## Reddit (second source)
+
+Reddit posts are collected the same way — via RSS, into the **same record shape**,
+so the searchable reader, CSV, and Markdown export all work on them too.
+
+1. Edit **`reddit.config.json`**: `"subreddits": ["programming", "webdev"]`, and
+   `"sort"` = `hot` / `new` / `top` / `rising`.
+2. Double-click **`reddit.cmd`** → writes `reddit-posts.json` + a
+   `reddit-posts.html` reader and opens it.
+
+**Honest limit: posts only — no comments.** Reddit's JSON API is OAuth-gated (403
+for unauthenticated clients), so comments would need a registered Reddit app
+(client id/secret). The public `.rss` feeds this uses carry the post title,
+author, date, subreddit, and body — but not comments or scores. (habr, by
+contrast, has an open comments API, so habr comments *are* collected.)
+
 ## Self-test (for maintainers)
 
 `node selftest.mjs` runs an offline check of the parsing, body extraction,
