@@ -261,6 +261,7 @@ export function renderHtml(rows) {
   <h2><a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.title)}</a></h2>
   <div class="meta">${esc(r.author || "")} · ${esc(date)}</div>
   <div class="hubs">${hubs}</div>
+  <div class="snippet"></div>
   <details><summary>Read full text (${(r.text || "").length} chars)</summary><div class="body">${body}</div></details>${
         r.comments && r.comments.length
           ? `
@@ -286,7 +287,8 @@ h1{font-size:20px}.count{color:#999;font-size:13px}
 .hub{display:inline-block;background:#eef3fb;color:#33598f;border-radius:10px;padding:1px 8px;font-size:12px;margin:2px 2px 0 0}
 summary{cursor:pointer;color:#1a64c7;margin-top:6px}.body{margin-top:8px}
 .comments{margin-top:8px}.cm{border-left:2px solid #eee;padding:3px 0 3px 8px;margin:6px 0;font-size:14px}
-.cmmeta{color:#999;font-size:12px}</style></head>
+.cmmeta{color:#999;font-size:12px}
+.snippet{display:none;margin-top:6px;font-size:13px;color:#444;background:#fffbe6;border:1px solid #f3e7b3;border-radius:4px;padding:3px 7px}</style></head>
 <body><h1>habr archive <span class="count">(${rows.length} articles)</span></h1>
 <div class="controls"><input id="q" placeholder="search title, full text, comments…" autofocus>
 <select id="sort"><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="comments">Most comments</option></select></div>
@@ -294,9 +296,19 @@ summary{cursor:pointer;color:#1a64c7;margin-top:6px}.body{margin-top:8px}
 <script>
 const list=document.getElementById('list'),q=document.getElementById('q'),sort=document.getElementById('sort');
 const cards=[...list.children];
+const base=cards.map(c=>c.textContent.replace(/\s+/g,' ').trim());
+const baseLc=base.map(s=>s.toLowerCase());
 function apply(){
   const v=q.value.trim().toLowerCase();
-  for(const c of cards)c.style.display=!v||c.textContent.toLowerCase().includes(v)?'':'none';
+  cards.forEach((c,i)=>{
+    const hit=!v||baseLc[i].includes(v);
+    c.style.display=hit?'':'none';
+    const sn=c.querySelector('.snippet');
+    if(sn){
+      if(v&&hit){const k=baseLc[i].indexOf(v);sn.textContent='…'+base[i].slice(Math.max(0,k-40),k+v.length+60).trim()+'…';sn.style.display='block';}
+      else sn.style.display='none';
+    }
+  });
   const m=sort.value,vis=cards.filter(c=>c.style.display!=='none');
   vis.sort((a,b)=>m==='comments'?(+b.dataset.comments)-(+a.dataset.comments):m==='oldest'?(a.dataset.date||'').localeCompare(b.dataset.date||''):(b.dataset.date||'').localeCompare(a.dataset.date||''));
   for(const c of vis)list.appendChild(c);
