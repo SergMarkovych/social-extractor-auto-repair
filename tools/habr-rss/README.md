@@ -13,8 +13,9 @@ makes all of that machinery unnecessary for articles.
 
 **Double-click `collect.cmd`.** It reads `config.json`, collects the articles
 *with full text + metadata*, saves them to `habr-articles.json`, builds a
-searchable reader **`habr-articles.html`**, and opens it — a page where you
-filter by title/author/tag and expand each article's full text. Run it again
+searchable reader **`habr-articles.html`**, and opens it — search across titles,
+**full text, and comments**, sort by newest or most-discussed, and expand each
+article's body and comment threads. Run it again
 any time — it adds new articles and skips duplicates. (Needs Node.js installed
 once, from https://nodejs.org.)
 

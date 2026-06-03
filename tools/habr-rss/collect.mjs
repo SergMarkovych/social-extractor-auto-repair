@@ -257,8 +257,7 @@ export function renderHtml(rows) {
       const hubs = (r.hubs || []).map((h) => `<span class="hub">${esc(h)}</span>`).join(" ");
       const body = esc(r.text || r.summary || "").replace(/\n/g, "<br>");
       const date = String(r.datePublished || r.date || "").slice(0, 10);
-      const search = esc(`${r.title} ${r.author} ${(r.hubs || []).join(" ")}`.toLowerCase());
-      return `<article class="card" data-search="${search}">
+      return `<article class="card" data-date="${esc(String(r.datePublished || r.date || ""))}" data-comments="${(r.comments || []).length}">
   <h2><a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.title)}</a></h2>
   <div class="meta">${esc(r.author || "")} · ${esc(date)}</div>
   <div class="hubs">${hubs}</div>
@@ -280,7 +279,7 @@ export function renderHtml(rows) {
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>habr archive (${rows.length})</title>
 <style>body{font:15px/1.55 -apple-system,Segoe UI,Roboto,sans-serif;max-width:820px;margin:0 auto;padding:16px;color:#222}
 h1{font-size:20px}.count{color:#999;font-size:13px}
-#q{width:100%;padding:8px;font-size:15px;box-sizing:border-box;margin:8px 0 16px}
+.controls{display:flex;gap:8px;margin:8px 0 16px}#q{flex:1;padding:8px;font-size:15px}#sort{padding:8px;font-size:14px}
 .card{border:1px solid #e3e3e3;border-radius:8px;padding:12px 14px;margin:10px 0}
 .card h2{font-size:17px;margin:0 0 4px}a{color:#1a64c7;text-decoration:none}a:hover{text-decoration:underline}
 .meta{color:#777;font-size:13px}.hubs{margin:6px 0}
@@ -289,9 +288,21 @@ summary{cursor:pointer;color:#1a64c7;margin-top:6px}.body{margin-top:8px}
 .comments{margin-top:8px}.cm{border-left:2px solid #eee;padding:3px 0 3px 8px;margin:6px 0;font-size:14px}
 .cmmeta{color:#999;font-size:12px}</style></head>
 <body><h1>habr archive <span class="count">(${rows.length} articles)</span></h1>
-<input id="q" placeholder="filter by title, author or tag…" autofocus>
+<div class="controls"><input id="q" placeholder="search title, full text, comments…" autofocus>
+<select id="sort"><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="comments">Most comments</option></select></div>
 <div id="list">${cards}</div>
-<script>const q=document.getElementById('q');q.addEventListener('input',()=>{const v=q.value.trim().toLowerCase();for(const c of document.querySelectorAll('.card'))c.style.display=!v||c.dataset.search.includes(v)?'':'none';});</script>
+<script>
+const list=document.getElementById('list'),q=document.getElementById('q'),sort=document.getElementById('sort');
+const cards=[...list.children];
+function apply(){
+  const v=q.value.trim().toLowerCase();
+  for(const c of cards)c.style.display=!v||c.textContent.toLowerCase().includes(v)?'':'none';
+  const m=sort.value,vis=cards.filter(c=>c.style.display!=='none');
+  vis.sort((a,b)=>m==='comments'?(+b.dataset.comments)-(+a.dataset.comments):m==='oldest'?(a.dataset.date||'').localeCompare(b.dataset.date||''):(b.dataset.date||'').localeCompare(a.dataset.date||''));
+  for(const c of vis)list.appendChild(c);
+}
+q.addEventListener('input',apply);sort.addEventListener('change',apply);
+</script>
 </body></html>`;
 }
 
