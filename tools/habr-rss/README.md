@@ -24,6 +24,10 @@ once, from https://nodejs.org.)
 To just **read** what you already collected — instantly, offline, no waiting —
 double-click **`read.cmd`** (it rebuilds and opens the reader from the saved JSON).
 
+To export your archive to **Markdown** — one `.md` per article (YAML frontmatter +
+full body + threaded comments) for Obsidian/Logseq/any notes app — double-click
+**`to-markdown.cmd`** (writes a `markdown/` folder and opens it).
+
 ## Configure (tags / hubs)
 
 Edit **`config.json`** — no code, no flags:
