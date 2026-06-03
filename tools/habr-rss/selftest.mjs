@@ -63,12 +63,18 @@ ok("parseJsonLd ignores malformed blocks gracefully", parseJsonLd("<script type=
 
 // --- renderHtml: escaping + structure ---------------------------------------
 const html = renderHtml([
-  { title: "<b>x</b>", link: "u", author: "a", hubs: ["h1"], text: "body text", date: "2026-06-02" },
+  {
+    title: "<b>x</b>", link: "u", author: "a", hubs: ["h1"], text: "body text", date: "2026-06-02",
+    comments: [{ author: "cmuser", time: "2026-06-02", score: 3, level: 0, text: "a comment here" }],
+  },
 ]);
 ok("renderHtml escapes HTML in title", html.includes("&lt;b&gt;x&lt;/b&gt;") && !html.includes("<b>x</b>"));
 ok("renderHtml has a card", html.includes('class="card"'));
 ok("renderHtml has the search box", html.includes('id="q"'));
-ok("renderHtml includes the body text", html.includes("body text"));
+ok("renderHtml has the sort control", html.includes('id="sort"'));
+ok("renderHtml includes body text (searchable via textContent)", html.includes("body text"));
+ok("renderHtml renders comment author + text (searchable)", html.includes("cmuser") && html.includes("a comment here"));
+ok("renderHtml card carries sort data attrs", html.includes('data-comments="1"') && html.includes("data-date="));
 
 // --- toCsv: header + escaping -----------------------------------------------
 const csv = toCsv([{ date: "2026", author: 'a"b', title: "t", link: "l", hubs: ["x", "y"], summary: "s", text: "z" }]);
