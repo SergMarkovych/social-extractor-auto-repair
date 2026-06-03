@@ -54,7 +54,8 @@ A hub's **alias** is the last part of its habr URL: `habr.com/ru/hubs/`**`python
 Double-click **`schedule.cmd`** to collect once a day (09:00 by default, while
 you're logged in) — the archive grows on its own, no clicking. Stop it with
 **`unschedule.cmd`**. For a different time, run from a terminal: `schedule.cmd 18:30`.
-Scheduled runs are quiet (no window) and append to `collector.log`.
+Scheduled runs are quiet (no window), collect **both** habr and Reddit (whatever
+each config has set), and append to `collector.log`.
 
 Everything below is for running it from a terminal.
 
