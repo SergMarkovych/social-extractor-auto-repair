@@ -18,6 +18,9 @@ filter by title/author/tag and expand each article's full text. Run it again
 any time — it adds new articles and skips duplicates. (Needs Node.js installed
 once, from https://nodejs.org.)
 
+To just **read** what you already collected — instantly, offline, no waiting —
+double-click **`read.cmd`** (it rebuilds and opens the reader from the saved JSON).
+
 ## Configure (tags / hubs)
 
 Edit **`config.json`** — no code, no flags:
