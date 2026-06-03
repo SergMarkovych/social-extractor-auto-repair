@@ -6,7 +6,7 @@
 // Guards the parsing/extraction/render that the whole tool depends on, so a
 // future edit that breaks them fails loudly instead of silently producing junk.
 // ============================================================================
-import { parseItems, htmlToText, extractBodyHtml, parseJsonLd, renderHtml, toCsv } from "./collect.mjs";
+import { parseItems, htmlToText, extractBodyHtml, parseJsonLd, renderHtml, toCsv, extractComments } from "./collect.mjs";
 
 let pass = 0;
 let fail = 0;
@@ -75,6 +75,21 @@ const csv = toCsv([{ date: "2026", author: 'a"b', title: "t", link: "l", hubs: [
 ok("toCsv has header row", csv.split("\n")[0].startsWith("date,datePublished,author,title,link,hubs"));
 ok("toCsv escapes embedded quotes", csv.includes('"a""b"'));
 ok("toCsv joins hubs with pipe", csv.includes('"x|y"'));
+
+// --- extractComments: JSON comments API -> flat thread ----------------------
+const CJSON = {
+  comments: {
+    "1": { id: 1, parentId: null, level: 0, timePublished: "2026-06-02T10:00:00+03:00", score: 5, message: "<p>Nice &amp; clear</p>", author: { alias: "bob" } },
+    "2": { id: 2, parentId: 1, level: 1, timePublished: "2026-06-02T11:00:00+03:00", score: -1, message: "reply", author: { alias: "ann" } },
+    "3": { id: 3, parentId: null, level: 0, status: "deleted", message: "gone", author: { alias: "x" } },
+  },
+};
+const cm = extractComments(CJSON);
+ok("extractComments skips deleted (2 of 3)", cm.length === 2);
+ok("extractComments author from alias", cm[0].author === "bob");
+ok("extractComments text stripped + decoded", cm[0].text === "Nice & clear");
+ok("extractComments keeps level + parentId for threading", cm[1].level === 1 && cm[1].parentId === 1);
+ok("extractComments keeps score", cm[0].score === 5 && cm[1].score === -1);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

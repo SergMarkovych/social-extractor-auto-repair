@@ -30,6 +30,7 @@ Edit **`config.json`** — no code, no flags:
   "hubs": ["python", "programming"],  // collect these hubs/tags (empty = all articles)
   "feeds": [],                         // optional: explicit RSS URLs
   "fullText": true,                    // fetch the full article body + metadata
+  "comments": true,                    // also fetch the comment thread (JSON API)
   "html": true,                        // also build a searchable habr-articles.html reader
   "out": "habr-articles.json",
   "max": 0,                            // 0 = no cap
@@ -96,6 +97,8 @@ JSON array (or CSV with the same columns). One record per article:
 | `text` | **full article body** (when `fullText` on — the default); HTML stripped to plain text |
 | `datePublished` / `dateModified` | precise timestamps from the article (full mode) |
 | `image` | lead image URL (full mode) |
+| `commentCount` | number of comments (comments mode) |
+| `comments` | full thread: `{author, time, score, level, parentId, text}` per comment (comments mode) |
 
 ## Accumulation & dedup
 
@@ -105,7 +108,9 @@ is a one-shot export of the current feed (no merge).
 
 ## Limits (stated honestly)
 
-- RSS carries articles only — **no comments**, no like/repost counts.
+- **Comments** are collected from habr's public JSON API (`/kek/v2/articles/<id>/comments/`)
+  when `comments` is on — author, text, score, and thread level per comment. The
+  reader shows them threaded under each article. (No like/repost counts on articles.)
 - Without `--full`, `summary` is the feed's lead/preview. With `--full` the tool
   fetches each article page and extracts the full body into `text` — one extra
   HTTP request per article, done sequentially with a `--delay` (default 400 ms)
