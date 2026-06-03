@@ -132,6 +132,23 @@ export function parseItems(xml) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Retry transient network failures (thrown errors, 5xx, 429) so an unattended
+// daily run doesn't drop an article's body/comments on a blip.
+export async function fetchRetry(url, opts, tries = 3, backoff = 600) {
+  let lastErr;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(url, opts);
+      if (res.status >= 500 || res.status === 429) throw new Error(`HTTP ${res.status}`);
+      return res;
+    } catch (e) {
+      lastErr = e;
+      if (i < tries - 1) await sleep(backoff * (i + 1));
+    }
+  }
+  throw lastErr;
+}
+
 export function htmlToText(html) {
   return html
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
@@ -185,7 +202,7 @@ export function parseJsonLd(html) {
 
 // Fetch one article page: full body text + structured metadata from JSON-LD.
 async function fetchArticle(link) {
-  const res = await fetch(link, {
+  const res = await fetchRetry(link, {
     headers: { "User-Agent": BROWSER_UA, "Accept-Language": "ru,en;q=0.9" },
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -227,7 +244,7 @@ function idFromLink(link) {
 }
 
 async function fetchComments(id) {
-  const res = await fetch(`https://habr.com/kek/v2/articles/${id}/comments/?fl=ru&hl=ru`, {
+  const res = await fetchRetry(`https://habr.com/kek/v2/articles/${id}/comments/?fl=ru&hl=ru`, {
     headers: { "User-Agent": BROWSER_UA, Accept: "application/json", "Accept-Language": "ru,en;q=0.9" },
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -330,7 +347,7 @@ async function main() {
   for (const f of feeds) {
     process.stdout.write(`Fetching ${f}\n`);
     try {
-      const res = await fetch(f, { headers: { "User-Agent": UA, "Accept-Language": "ru,en;q=0.9" } });
+      const res = await fetchRetry(f, { headers: { "User-Agent": UA, "Accept-Language": "ru,en;q=0.9" } });
       if (!res.ok) {
         console.error(`  HTTP ${res.status} — skipped`);
         continue;
