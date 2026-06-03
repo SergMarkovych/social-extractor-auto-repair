@@ -24,6 +24,9 @@ once, from https://nodejs.org.)
 To just **read** what you already collected — instantly, offline, no waiting —
 double-click **`read.cmd`** (it rebuilds and opens the reader from the saved JSON).
 
+For **everything in one page** — habr + Reddit together, search across both, click
+the `habr`/`reddit` tag to filter by source — double-click **`read-all.cmd`**.
+
 To export your archive to **Markdown** — one `.md` per article (YAML frontmatter +
 full body + threaded comments) for Obsidian/Logseq/any notes app — double-click
 **`to-markdown.cmd`** (writes a `markdown/` folder and opens it).
