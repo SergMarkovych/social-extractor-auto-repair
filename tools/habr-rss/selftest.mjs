@@ -76,6 +76,8 @@ ok("renderHtml includes body text (searchable via textContent)", html.includes("
 ok("renderHtml renders comment author + text (searchable)", html.includes("cmuser") && html.includes("a comment here"));
 ok("renderHtml card carries sort data attrs", html.includes('data-comments="1"') && html.includes("data-date="));
 ok("renderHtml has a match-snippet slot", html.includes('class="snippet"'));
+ok("renderHtml has a result-count status line", html.includes('id="status"'));
+ok("renderHtml wires clickable hub-tag filtering", html.includes("classList.contains('hub')"));
 
 // --- toCsv: header + escaping -----------------------------------------------
 const csv = toCsv([{ date: "2026", author: 'a"b', title: "t", link: "l", hubs: ["x", "y"], summary: "s", text: "z" }]);

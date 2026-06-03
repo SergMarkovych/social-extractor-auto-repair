@@ -284,7 +284,8 @@ h1{font-size:20px}.count{color:#999;font-size:13px}
 .card{border:1px solid #e3e3e3;border-radius:8px;padding:12px 14px;margin:10px 0}
 .card h2{font-size:17px;margin:0 0 4px}a{color:#1a64c7;text-decoration:none}a:hover{text-decoration:underline}
 .meta{color:#777;font-size:13px}.hubs{margin:6px 0}
-.hub{display:inline-block;background:#eef3fb;color:#33598f;border-radius:10px;padding:1px 8px;font-size:12px;margin:2px 2px 0 0}
+.hub{display:inline-block;background:#eef3fb;color:#33598f;border-radius:10px;padding:1px 8px;font-size:12px;margin:2px 2px 0 0;cursor:pointer}
+.hub:hover{background:#dce7f7}.status{color:#777;font-size:13px;margin:0 0 10px;min-height:16px}
 summary{cursor:pointer;color:#1a64c7;margin-top:6px}.body{margin-top:8px}
 .comments{margin-top:8px}.cm{border-left:2px solid #eee;padding:3px 0 3px 8px;margin:6px 0;font-size:14px}
 .cmmeta{color:#999;font-size:12px}
@@ -292,6 +293,7 @@ summary{cursor:pointer;color:#1a64c7;margin-top:6px}.body{margin-top:8px}
 <body><h1>habr archive <span class="count">(${rows.length} articles)</span></h1>
 <div class="controls"><input id="q" placeholder="search title, full text, comments…" autofocus>
 <select id="sort"><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="comments">Most comments</option></select></div>
+<div id="status" class="status"></div>
 <div id="list">${cards}</div>
 <script>
 const list=document.getElementById('list'),q=document.getElementById('q'),sort=document.getElementById('sort');
@@ -312,7 +314,10 @@ function apply(){
   const m=sort.value,vis=cards.filter(c=>c.style.display!=='none');
   vis.sort((a,b)=>m==='comments'?(+b.dataset.comments)-(+a.dataset.comments):m==='oldest'?(a.dataset.date||'').localeCompare(b.dataset.date||''):(b.dataset.date||'').localeCompare(a.dataset.date||''));
   for(const c of vis)list.appendChild(c);
+  const raw=q.value.trim();
+  document.getElementById('status').textContent=raw?(vis.length?vis.length+' of '+cards.length+' match “'+raw+'”':'No matches for “'+raw+'”'):'';
 }
+list.addEventListener('click',e=>{if(e.target.classList.contains('hub')){q.value=e.target.textContent;apply();scrollTo(0,0);}});
 q.addEventListener('input',apply);sort.addEventListener('change',apply);
 </script>
 </body></html>`;
