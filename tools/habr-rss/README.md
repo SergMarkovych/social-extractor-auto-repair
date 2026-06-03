@@ -110,3 +110,9 @@ is a one-shot export of the current feed (no merge).
   have body text (bounded to the feed size).
 - The feed returns the most recent ~N articles per request; run on a schedule
   (cron / Task Scheduler) to accumulate history into the JSON store.
+
+## Self-test (for maintainers)
+
+`node selftest.mjs` runs an offline check of the parsing, body extraction,
+JSON-LD reading, HTML rendering, and CSV escaping against fixtures (no network).
+Run it after editing `collect.mjs` — it exits non-zero on any regression.
