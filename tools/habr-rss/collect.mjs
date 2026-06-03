@@ -67,6 +67,7 @@ const full = process.argv.includes("--full")
     ? false
     : cfg.fullText !== false; // default on: collect full body + metadata
 const delayMs = Number(arg("delay", String(cfg.delayMs ?? 400))) || 400;
+const htmlOut = process.argv.includes("--no-html") ? false : cfg.html !== false;
 
 function decodeText(s) {
   return s
@@ -205,6 +206,45 @@ function toCsv(rows) {
   return [head, ...body].join("\n");
 }
 
+function esc(s) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// Self-contained, searchable reader page: data is rendered inline (no fetch, no
+// server), so it opens straight from disk in any browser.
+function renderHtml(rows) {
+  const sorted = [...rows].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  const cards = sorted
+    .map((r) => {
+      const hubs = (r.hubs || []).map((h) => `<span class="hub">${esc(h)}</span>`).join(" ");
+      const body = esc(r.text || r.summary || "").replace(/\n/g, "<br>");
+      const date = String(r.datePublished || r.date || "").slice(0, 10);
+      const search = esc(`${r.title} ${r.author} ${(r.hubs || []).join(" ")}`.toLowerCase());
+      return `<article class="card" data-search="${search}">
+  <h2><a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.title)}</a></h2>
+  <div class="meta">${esc(r.author || "")} · ${esc(date)}</div>
+  <div class="hubs">${hubs}</div>
+  <details><summary>Read full text (${(r.text || "").length} chars)</summary><div class="body">${body}</div></details>
+</article>`;
+    })
+    .join("\n");
+  return `<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>habr archive (${rows.length})</title>
+<style>body{font:15px/1.55 -apple-system,Segoe UI,Roboto,sans-serif;max-width:820px;margin:0 auto;padding:16px;color:#222}
+h1{font-size:20px}.count{color:#999;font-size:13px}
+#q{width:100%;padding:8px;font-size:15px;box-sizing:border-box;margin:8px 0 16px}
+.card{border:1px solid #e3e3e3;border-radius:8px;padding:12px 14px;margin:10px 0}
+.card h2{font-size:17px;margin:0 0 4px}a{color:#1a64c7;text-decoration:none}a:hover{text-decoration:underline}
+.meta{color:#777;font-size:13px}.hubs{margin:6px 0}
+.hub{display:inline-block;background:#eef3fb;color:#33598f;border-radius:10px;padding:1px 8px;font-size:12px;margin:2px 2px 0 0}
+summary{cursor:pointer;color:#1a64c7;margin-top:6px}.body{margin-top:8px}</style></head>
+<body><h1>habr archive <span class="count">(${rows.length} articles)</span></h1>
+<input id="q" placeholder="filter by title, author or tag…" autofocus>
+<div id="list">${cards}</div>
+<script>const q=document.getElementById('q');q.addEventListener('input',()=>{const v=q.value.trim().toLowerCase();for(const c of document.querySelectorAll('.card'))c.style.display=!v||c.dataset.search.includes(v)?'':'none';});</script>
+</body></html>`;
+}
+
 async function main() {
   // Fetch every configured feed (hubs/tags + explicit URLs) and merge, deduping
   // by link across feeds.
@@ -274,6 +314,13 @@ async function main() {
   const dir = dirname(outFile);
   if (dir && dir !== "." && !existsSync(dir)) mkdirSync(dir, { recursive: true });
   writeFileSync(outFile, format === "csv" ? toCsv(merged) : JSON.stringify(merged, null, 2), "utf8");
+
+  // Readable, searchable HTML view alongside the JSON store.
+  if (format === "json" && htmlOut) {
+    const htmlPath = outFile.replace(/\.json$/i, "") + ".html";
+    writeFileSync(htmlPath, renderHtml(merged), "utf8");
+    console.log(`reader: ${htmlPath}`);
+  }
 
   console.log(
     `\nfeed items: ${fresh.length} | new this run: ${added.length} | total in ${outFile}: ${merged.length}`,
