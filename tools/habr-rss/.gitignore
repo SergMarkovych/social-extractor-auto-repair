@@ -1,5 +1,7 @@
 # collected output (user data) — never commit
 *.json
 *.csv
+*.html
+*.log
 # ...but the config template IS tracked
 !config.json
