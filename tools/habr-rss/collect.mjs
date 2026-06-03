@@ -68,6 +68,11 @@ const full = process.argv.includes("--full")
     : cfg.fullText !== false; // default on: collect full body + metadata
 const delayMs = Number(arg("delay", String(cfg.delayMs ?? 400))) || 400;
 const htmlOut = process.argv.includes("--no-html") ? false : cfg.html !== false;
+const comments = process.argv.includes("--comments")
+  ? true
+  : process.argv.includes("--no-comments")
+    ? false
+    : cfg.comments === true;
 
 function decodeText(s) {
   return s
@@ -196,8 +201,41 @@ async function fetchArticle(link) {
   };
 }
 
+// habr's public JSON comments API — structured, no scraping. comments is an
+// object keyed by id; flatten to {id,parentId,level,author,time,score,text}.
+export function extractComments(json) {
+  const map = (json && json.comments) || {};
+  const out = [];
+  for (const c of Object.values(map)) {
+    if (!c || c.status === "deleted") continue;
+    out.push({
+      id: c.id,
+      parentId: c.parentId ?? null,
+      level: c.level ?? 0,
+      author: (c.author && (c.author.alias || c.author.login)) || "(anon)",
+      time: c.timePublished || null,
+      score: typeof c.score === "number" ? c.score : null,
+      text: htmlToText(c.message || ""),
+    });
+  }
+  return out;
+}
+
+function idFromLink(link) {
+  const m = String(link).match(/\/articles\/(\d+)/);
+  return m ? m[1] : null;
+}
+
+async function fetchComments(id) {
+  const res = await fetch(`https://habr.com/kek/v2/articles/${id}/comments/?fl=ru&hl=ru`, {
+    headers: { "User-Agent": BROWSER_UA, Accept: "application/json", "Accept-Language": "ru,en;q=0.9" },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return extractComments(await res.json());
+}
+
 export function toCsv(rows) {
-  const cols = ["date", "datePublished", "author", "title", "link", "hubs", "image", "summary", "text"];
+  const cols = ["date", "datePublished", "author", "title", "link", "hubs", "commentCount", "image", "summary", "text"];
   const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const head = cols.join(",");
   const body = rows.map((r) =>
@@ -224,7 +262,17 @@ export function renderHtml(rows) {
   <h2><a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.title)}</a></h2>
   <div class="meta">${esc(r.author || "")} · ${esc(date)}</div>
   <div class="hubs">${hubs}</div>
-  <details><summary>Read full text (${(r.text || "").length} chars)</summary><div class="body">${body}</div></details>
+  <details><summary>Read full text (${(r.text || "").length} chars)</summary><div class="body">${body}</div></details>${
+        r.comments && r.comments.length
+          ? `
+  <details><summary>${r.comments.length} comments</summary><div class="comments">${r.comments
+              .map(
+                (c) =>
+                  `<div class="cm" style="margin-left:${Math.min(c.level || 0, 8) * 14}px"><b>${esc(c.author)}</b> <span class="cmmeta">${esc(String(c.time || "").slice(0, 10))}${c.score != null ? ` · ${c.score > 0 ? "+" : ""}${esc(c.score)}` : ""}</span><div>${esc(c.text).replace(/\n/g, "<br>")}</div></div>`,
+              )
+              .join("")}</div></details>`
+          : ""
+      }
 </article>`;
     })
     .join("\n");
@@ -237,7 +285,9 @@ h1{font-size:20px}.count{color:#999;font-size:13px}
 .card h2{font-size:17px;margin:0 0 4px}a{color:#1a64c7;text-decoration:none}a:hover{text-decoration:underline}
 .meta{color:#777;font-size:13px}.hubs{margin:6px 0}
 .hub{display:inline-block;background:#eef3fb;color:#33598f;border-radius:10px;padding:1px 8px;font-size:12px;margin:2px 2px 0 0}
-summary{cursor:pointer;color:#1a64c7;margin-top:6px}.body{margin-top:8px}</style></head>
+summary{cursor:pointer;color:#1a64c7;margin-top:6px}.body{margin-top:8px}
+.comments{margin-top:8px}.cm{border-left:2px solid #eee;padding:3px 0 3px 8px;margin:6px 0;font-size:14px}
+.cmmeta{color:#999;font-size:12px}</style></head>
 <body><h1>habr archive <span class="count">(${rows.length} articles)</span></h1>
 <input id="q" placeholder="filter by title, author or tag…" autofocus>
 <div id="list">${cards}</div>
@@ -283,32 +333,44 @@ async function main() {
   const added = fresh.filter((r) => !seen.has(r.id));
   const merged = format === "json" ? [...existing, ...added] : fresh;
 
-  // --full: fetch each current-feed article page and extract the body text,
-  // backfilling records that don't have it yet (bounded to the feed size, done
-  // sequentially with a polite delay between requests).
-  if (full) {
+  // Enrich each current-feed article: full body + metadata (fullText) and/or the
+  // comment thread (comments), backfilling records that lack them. Bounded to the
+  // feed size, sequential with a polite delay between requests.
+  if (full || comments) {
     const byId = new Map(merged.map((r) => [r.id, r]));
-    const targets = fresh.map((r) => byId.get(r.id)).filter((r) => r && !r.text);
+    const need = (r) => (full && !r.text) || (comments && r.comments === undefined);
+    const targets = fresh.map((r) => byId.get(r.id)).filter((r) => r && need(r));
     let okCount = 0;
     let failCount = 0;
-    process.stdout.write(`Fetching full text for ${targets.length} article(s) `);
+    process.stdout.write(`Enriching ${targets.length} article(s) `);
     for (const r of targets) {
       try {
-        const art = await fetchArticle(r.link);
-        r.text = art.text;
-        r.datePublished = art.datePublished;
-        r.dateModified = art.dateModified;
-        r.image = art.image;
+        if (full && !r.text) {
+          const art = await fetchArticle(r.link);
+          r.text = art.text;
+          r.datePublished = art.datePublished;
+          r.dateModified = art.dateModified;
+          r.image = art.image;
+        }
+        if (comments && r.comments === undefined) {
+          const id = idFromLink(r.link);
+          r.comments = id ? await fetchComments(id) : [];
+          r.commentCount = r.comments.length;
+        }
         okCount++;
         process.stdout.write(".");
       } catch {
-        r.text = "";
+        if (full && !r.text) r.text = "";
+        if (comments && r.comments === undefined) {
+          r.comments = [];
+          r.commentCount = 0;
+        }
         failCount++;
         process.stdout.write("x");
       }
       await sleep(delayMs);
     }
-    process.stdout.write(`\nfull text: ${okCount} ok, ${failCount} failed\n`);
+    process.stdout.write(`\nenriched: ${okCount} ok, ${failCount} failed\n`);
   }
 
   const dir = dirname(outFile);
