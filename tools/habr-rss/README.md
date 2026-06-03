@@ -38,6 +38,13 @@ A hub's **alias** is the last part of its habr URL: `habr.com/ru/hubs/`**`python
 → put `"python"` in `hubs`. Several hubs are merged and de-duplicated. Leave
 `hubs` empty to collect the all-articles feed.
 
+## Run it automatically (optional)
+
+Double-click **`schedule.cmd`** to collect once a day (09:00 by default, while
+you're logged in) — the archive grows on its own, no clicking. Stop it with
+**`unschedule.cmd`**. For a different time, run from a terminal: `schedule.cmd 18:30`.
+Scheduled runs are quiet (no window) and append to `collector.log`.
+
 Everything below is for running it from a terminal.
 
 ## Requirements
