@@ -6,7 +6,7 @@
 // Guards the parsing/extraction/render that the whole tool depends on, so a
 // future edit that breaks them fails loudly instead of silently producing junk.
 // ============================================================================
-import { parseItems, htmlToText, extractBodyHtml, parseJsonLd, renderHtml, toCsv, extractComments } from "./collect.mjs";
+import { parseItems, htmlToText, extractBodyHtml, parseJsonLd, renderHtml, toCsv, extractComments, fetchRetry } from "./collect.mjs";
 
 let pass = 0;
 let fail = 0;
@@ -99,6 +99,33 @@ ok("extractComments author from alias", cm[0].author === "bob");
 ok("extractComments text stripped + decoded", cm[0].text === "Nice & clear");
 ok("extractComments keeps level + parentId for threading", cm[1].level === 1 && cm[1].parentId === 1);
 ok("extractComments keeps score", cm[0].score === 5 && cm[1].score === -1);
+
+// --- fetchRetry: recover from transient failures, then give up --------------
+{
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls < 3) throw new Error("ECONNRESET");
+    return { status: 200, ok: true };
+  };
+  const res = await fetchRetry("x", {}, 3, 0);
+  ok("fetchRetry recovers after transient failures", res.status === 200 && calls === 3);
+
+  calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    throw new Error("down");
+  };
+  let threw = false;
+  try {
+    await fetchRetry("x", {}, 2, 0);
+  } catch {
+    threw = true;
+  }
+  ok("fetchRetry gives up after max tries", threw && calls === 2);
+  globalThis.fetch = realFetch;
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
