@@ -24,7 +24,7 @@
 
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const UA = "habr-rss-collector/1.0 (+personal article archive)";
 const BROWSER_UA =
@@ -104,7 +104,7 @@ function toIso(raw) {
   return Number.isNaN(t) ? raw : new Date(t).toISOString();
 }
 
-function parseItems(xml) {
+export function parseItems(xml) {
   const items = [];
   const re = /<item>([\s\S]*?)<\/item>/g;
   let m;
@@ -127,7 +127,7 @@ function parseItems(xml) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function htmlToText(html) {
+export function htmlToText(html) {
   return html
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/<\s*(br|\/p|\/div|\/li|\/h[1-6]|\/tr)\s*>/gi, "\n")
@@ -149,7 +149,7 @@ function htmlToText(html) {
 
 // habr SSRs the body into <div class="...article-formatted-body...">. Depth-scan
 // from that opening div, balancing nested <div>s, and return its inner HTML.
-function extractBodyHtml(html) {
+export function extractBodyHtml(html) {
   const open = html.match(/<div[^>]*class="[^"]*article-formatted-body[^"]*"[^>]*>/i);
   if (!open) return "";
   const start = open.index + open[0].length;
@@ -165,7 +165,7 @@ function extractBodyHtml(html) {
   return html.slice(start);
 }
 
-function parseJsonLd(html) {
+export function parseJsonLd(html) {
   const blocks = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)];
   for (const b of blocks) {
     try {
@@ -196,7 +196,7 @@ async function fetchArticle(link) {
   };
 }
 
-function toCsv(rows) {
+export function toCsv(rows) {
   const cols = ["date", "datePublished", "author", "title", "link", "hubs", "image", "summary", "text"];
   const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const head = cols.join(",");
@@ -212,7 +212,7 @@ function esc(s) {
 
 // Self-contained, searchable reader page: data is rendered inline (no fetch, no
 // server), so it opens straight from disk in any browser.
-function renderHtml(rows) {
+export function renderHtml(rows) {
   const sorted = [...rows].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
   const cards = sorted
     .map((r) => {
@@ -337,7 +337,12 @@ async function main() {
   }
 }
 
-main().catch((e) => {
-  console.error(e?.message || String(e));
-  process.exit(1);
-});
+// Run only when executed directly (so selftest.mjs can import the pure helpers
+// above without triggering a network collection).
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+  main().catch((e) => {
+    console.error(e?.message || String(e));
+    process.exit(1);
+  });
+}
