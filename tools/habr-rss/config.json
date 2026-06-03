@@ -2,6 +2,7 @@
   "hubs": [],
   "feeds": [],
   "fullText": true,
+  "html": true,
   "format": "json",
   "out": "habr-articles.json",
   "max": 0,

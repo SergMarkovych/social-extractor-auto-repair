@@ -25,5 +25,5 @@ echo.
 echo Saved to: "%~dp0habr-articles.json"
 echo Run this again any time - it adds new articles and skips duplicates.
 echo.
-start "" "habr-articles.json"
+if exist "habr-articles.html" ( start "" "habr-articles.html" ) else ( start "" "habr-articles.json" )
 pause
