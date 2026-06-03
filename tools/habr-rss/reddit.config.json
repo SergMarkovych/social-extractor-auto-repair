@@ -1,0 +1,7 @@
+{
+  "subreddits": ["programming"],
+  "sort": "hot",
+  "limit": 25,
+  "out": "reddit-posts.json",
+  "html": true
+}
