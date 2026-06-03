@@ -306,7 +306,8 @@ h1{font-size:20px}.count{color:#999;font-size:13px}
 summary{cursor:pointer;color:#1a64c7;margin-top:6px}.body{margin-top:8px}
 .comments{margin-top:8px}.cm{border-left:2px solid #eee;padding:3px 0 3px 8px;margin:6px 0;font-size:14px}
 .cmmeta{color:#999;font-size:12px}
-.snippet{display:none;margin-top:6px;font-size:13px;color:#444;background:#fffbe6;border:1px solid #f3e7b3;border-radius:4px;padding:3px 7px}</style></head>
+.snippet{display:none;margin-top:6px;font-size:13px;color:#444;background:#fffbe6;border:1px solid #f3e7b3;border-radius:4px;padding:3px 7px}
+mark{background:#ffe58a;padding:0 1px;border-radius:2px}</style></head>
 <body><h1>habr archive <span class="count">(${rows.length} articles)</span></h1>
 <div class="controls"><input id="q" placeholder="search title, full text, comments…" autofocus>
 <select id="sort"><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="comments">Most comments</option></select></div>
@@ -324,8 +325,12 @@ function apply(){
     c.style.display=hit?'':'none';
     const sn=c.querySelector('.snippet');
     if(sn){
-      if(v&&hit){const k=baseLc[i].indexOf(v);sn.textContent='…'+base[i].slice(Math.max(0,k-40),k+v.length+60).trim()+'…';sn.style.display='block';}
-      else sn.style.display='none';
+      if(v&&hit){
+        const k=baseLc[i].indexOf(v),win=base[i].slice(Math.max(0,k-40),k+v.length+60).trim();
+        const wl=win.toLowerCase(),j=wl.indexOf(v),E=x=>x.replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));
+        sn.innerHTML=j<0?'…'+E(win)+'…':'…'+E(win.slice(0,j))+'<mark>'+E(win.slice(j,j+v.length))+'</mark>'+E(win.slice(j+v.length))+'…';
+        sn.style.display='block';
+      } else sn.style.display='none';
     }
   });
   const m=sort.value,vis=cards.filter(c=>c.style.display!=='none');
