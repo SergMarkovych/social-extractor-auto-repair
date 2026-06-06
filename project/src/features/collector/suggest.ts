@@ -79,14 +79,46 @@ function median(nums: number[]): number {
   return s[Math.floor(s.length / 2)];
 }
 
+function scoreSelector(sel: string): { selector: string; count: number; score: number } | null {
+  const m = topLevelMatches(sel);
+  if (m.length < 2) return null; // a feed repeats; a single match is not a feed
+  return { selector: sel, count: m.length, score: Math.min(m.length, 50) + median(m.map(textLen)) / 200 };
+}
+
+const MAX_SCAN = 4000; // bound the generic scan on huge pages
+
+/**
+ * Generic container detection for div-soup sites (no semantic article/role,
+ * hashed classes): the class shared by the most text-bearing siblings is the
+ * likely post container. Repetition is the signal — even an ugly hashed class is
+ * a valid selector until the site redeploys (when the user re-runs suggest).
+ */
+function genericCandidates(): string[] {
+  const byKey = new Map<string, number>();
+  let scanned = 0;
+  for (const el of document.body.querySelectorAll("[class]")) {
+    if (++scanned > MAX_SCAN) break;
+    if (textLen(el) < MIN_POST_TEXT) continue;
+    const tag = el.tagName.toLowerCase();
+    for (const cls of (el as HTMLElement).classList) {
+      if (cls.length < 2 || cls.length > 40) continue;
+      const key = `${tag}.${cls}`;
+      byKey.set(key, (byKey.get(key) ?? 0) + 1);
+    }
+  }
+  return [...byKey.entries()]
+    .filter(([, n]) => n >= 3)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 12)
+    .map(([k]) => k);
+}
+
 /** Pick the best post-container selector by repetition + text mass. */
 function bestPost(): { selector: string; count: number } | null {
   let best: { selector: string; count: number; score: number } | null = null;
-  for (const sel of POST_CANDIDATES) {
-    const m = topLevelMatches(sel);
-    if (m.length < 2) continue; // a feed repeats; a single match is not a feed
-    const score = Math.min(m.length, 50) + median(m.map(textLen)) / 200;
-    if (!best || score > best.score) best = { selector: sel, count: m.length, score };
+  for (const sel of [...POST_CANDIDATES, ...genericCandidates()]) {
+    const sc = scoreSelector(sel);
+    if (sc && (!best || sc.score > best.score)) best = sc;
   }
   return best ? { selector: best.selector, count: best.count } : null;
 }

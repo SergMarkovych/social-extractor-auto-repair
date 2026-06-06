@@ -539,6 +539,58 @@ test("AB#333 auto-suggest: SUGGEST proposes a post container and field selectors
 });
 
 // ---------------------------------------------------------------------------
+// AB#334 — generic container detection: suggest works on div-soup (no article).
+// ---------------------------------------------------------------------------
+test("AB#334 auto-suggest: finds a repeated div container on a div-soup page", async () => {
+  await resetEngineState();
+  // No <article>, no role attrs — just a repeated hashed-style class, like FB.
+  const items = Array.from({ length: 5 }, (_, i) =>
+    `<div class="x1feeditem"><span class="x1auth"><a href="https://x.test/user/u${i}">user${i}</a></span>` +
+    `<div dir="auto">A reasonably long div-soup post body number ${i} that exceeds forty characters easily.</div>` +
+    `<time datetime="2026-01-0${i + 1}T00:00:00Z">d${i}</time>` +
+    `<a href="https://x.test/posts/${i}">permalink</a></div>`,
+  ).join("\n");
+  const html = `<!doctype html><html><head><title>soup</title></head><body><div id="root">${items}</div></body></html>`;
+
+  const page = await context.newPage();
+  await page.route("https://www.facebook.com/**", (route) =>
+    route.fulfill({ status: 200, contentType: "text/html", body: html }),
+  );
+  await page.goto(FB_URL, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".x1feeditem", { state: "attached", timeout: 10_000 });
+  const tabId = await serviceWorker.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url: url + "*" });
+    return tab?.id ?? -1;
+  }, "https://www.facebook.com/");
+  await serviceWorker.evaluate(
+    async ({ id, file }) => {
+      try {
+        await chrome.scripting.executeScript({ target: { tabId: id }, files: [file] });
+      } catch {
+        /* already injected */
+      }
+    },
+    { id: tabId, file: CONTENT_JS },
+  );
+
+  const s = (await tabMsg(tabId, { type: "SUGGEST" })) as {
+    ok: boolean;
+    post: { selector: string; count: number } | null;
+    fields: Record<string, { selector: string; fill: number } | null>;
+  } | null;
+  await page.close();
+
+  // No semantic candidate matches, so the generic detector must surface the
+  // repeated div.x1feeditem (count 5) — proving div-soup support.
+  const okPost = s?.ok === true && /x1feeditem/.test(s.post?.selector ?? "") && Number(s.post?.count) >= 3;
+  const textFound = !!s?.fields.textSelector; // [dir='auto'] inside the container
+  record("#generic-suggest (AB#334)", okPost && textFound ? "PASS" : "FAIL",
+    `post=${s?.post?.selector}x${s?.post?.count} text=${s?.fields.textSelector?.selector}`);
+  expect(okPost, "generic detection must surface the repeated div container").toBe(true);
+  expect(textFound, "must still propose a text selector inside the div container").toBe(true);
+});
+
+// ---------------------------------------------------------------------------
 test("coverage map: scenarios covered by sibling specs are recorded, not re-run", async () => {
   record("#3b error-streak", "ELSEWHERE", "shares the abort path proven by #3 empty-streak (engine.ts processPost error branch)");
   record("#4 repair round-trip", "ELSEWHERE", "repair-resume.spec.ts (freeze-fix + resume, agent-less; live localhost:7345 verdict out of e2e scope)");
