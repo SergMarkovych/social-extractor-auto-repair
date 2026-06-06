@@ -11,6 +11,7 @@ import type {
   TestReport,
   SchedulerState,
   DomSnapshot,
+  SelectorSuggestion,
 } from "./types";
 import type { Language } from "./i18n";
 
@@ -23,6 +24,7 @@ export type ContentMessage =
   | { type: "PING" }
   | { type: "TEST"; cfg: RuntimeConfig; lang?: Language }
   | { type: "FIELD_MAP"; cfg: RuntimeConfig; lang?: Language }
+  | { type: "SUGGEST" }
   | { type: "DOM_SNAPSHOT"; cfg: RuntimeConfig }
   | { type: "SET_FIELDS"; fields: Record<string, boolean> }
   | { type: "GET_LOG" }
@@ -70,6 +72,8 @@ export type ResponseFor<M extends Message> = M extends { type: "TEST" }
   ? TestReport
   : M extends { type: "FIELD_MAP" }
     ? FieldMapResult
+    : M extends { type: "SUGGEST" }
+      ? SelectorSuggestion
     : M extends { type: "DOM_SNAPSHOT" }
       ? DomSnapshot
       : M extends { type: "STATUS" }
@@ -98,7 +102,7 @@ export function sendToTab<M extends ContentMessage>(
 }
 
 const ALL_TYPES = new Set<MessageType>([
-  "START", "STOP", "EXPORT", "STATUS", "PING", "TEST", "FIELD_MAP", "DOM_SNAPSHOT",
+  "START", "STOP", "EXPORT", "STATUS", "PING", "TEST", "FIELD_MAP", "SUGGEST", "DOM_SNAPSHOT",
   "SET_FIELDS", "GET_LOG", "CLEAR_LOG", "CLEAR", "DEBUG_STATE",
   "AUTO_START", "AUTO_STOP", "AUTO_STATUS", "SESSION_DONE", "PROGRESS", "RECONCILE_SCHEDULES",
   "ENABLE_SITE",

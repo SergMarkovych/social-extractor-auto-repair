@@ -186,6 +186,27 @@ export interface FieldMapResult {
   fields: FieldMapEntry[];
 }
 
+/** One field's suggested selector + its fill rate (% of sample posts matched). */
+export interface FieldSuggestion {
+  selector: string;
+  fill: number;
+}
+
+/** Heuristic selector suggestion for a new/broken site (read-only, non-destructive). */
+export interface SelectorSuggestion {
+  ok: boolean;
+  url: string;
+  post: { selector: string; count: number } | null;
+  fields: {
+    authorSelector: FieldSuggestion | null;
+    textSelector: FieldSuggestion | null;
+    timeSelector: FieldSuggestion | null;
+    permalinkSelector: FieldSuggestion | null;
+  };
+  confidence: number;
+  note: string;
+}
+
 /**
  * Privacy-safe structural snapshot of the page for remote selector repair.
  * Carries DOM STRUCTURE (tags/classes/role/aria/data-* + href shapes) but

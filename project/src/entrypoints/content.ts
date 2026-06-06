@@ -8,6 +8,7 @@ import { isTrustedMessage, type ContentMessage } from "../lib/messaging";
 import { getLog, clearLog } from "../lib/storage";
 import { Collector } from "../features/collector/engine";
 import { runTest, fieldMap, domSnapshot } from "../features/collector/test-runner";
+import { suggestSelectors } from "../features/collector/suggest";
 
 export default defineContentScript({
   matches: ["https://www.facebook.com/*", "https://facebook.com/*"],
@@ -68,6 +69,9 @@ export default defineContentScript({
           case "FIELD_MAP":
             collector.applyCfg(m.cfg);
             sendResponse(fieldMap(collector.cfg, m.lang ?? "en"));
+            break;
+          case "SUGGEST":
+            sendResponse(suggestSelectors());
             break;
           case "DOM_SNAPSHOT":
             collector.applyCfg(m.cfg);
