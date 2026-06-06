@@ -486,6 +486,59 @@ test("AB#331 offline export: Admin export downloads from storage with no site ta
 });
 
 // ---------------------------------------------------------------------------
+// AB#333 — selector auto-suggest: heuristic proposes a post container + fields.
+// ---------------------------------------------------------------------------
+test("AB#333 auto-suggest: SUGGEST proposes a post container and field selectors", async () => {
+  await resetEngineState();
+  // Realistic social-feed markup (repeated containers w/ author/text/time/link).
+  const articles = Array.from({ length: 4 }, (_, i) =>
+    `<article><header><a href="https://x.test/user/u${i}">user${i}</a></header>` +
+    `<div class="post-body">A reasonably long post body number ${i} that easily exceeds forty characters.</div>` +
+    `<time datetime="2026-0${i + 1}-01T00:00:00Z">date ${i}</time>` +
+    `<a href="https://x.test/posts/${i}">permalink</a></article>`,
+  ).join("\n");
+  const html = `<!doctype html><html><head><title>feed</title></head><body><main>${articles}</main></body></html>`;
+
+  const page = await context.newPage();
+  await page.route("https://www.facebook.com/**", (route) =>
+    route.fulfill({ status: 200, contentType: "text/html", body: html }),
+  );
+  await page.goto(FB_URL, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("article", { state: "attached", timeout: 10_000 });
+  const tabId = await serviceWorker.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url: url + "*" });
+    return tab?.id ?? -1;
+  }, "https://www.facebook.com/");
+  await serviceWorker.evaluate(
+    async ({ id, file }) => {
+      try {
+        await chrome.scripting.executeScript({ target: { tabId: id }, files: [file] });
+      } catch {
+        /* already injected */
+      }
+    },
+    { id: tabId, file: CONTENT_JS },
+  );
+
+  const s = (await tabMsg(tabId, { type: "SUGGEST" })) as {
+    ok: boolean;
+    post: { selector: string; count: number } | null;
+    fields: Record<string, { selector: string; fill: number } | null>;
+    confidence: number;
+  } | null;
+  await page.close();
+
+  const okPost = s?.ok === true && s.post?.selector === "article" && Number(s.post?.count) >= 2;
+  const fieldsFound = !!(s?.fields.authorSelector && s.fields.textSelector && s.fields.timeSelector && s.fields.permalinkSelector);
+  record("#auto-suggest (AB#333)", okPost && fieldsFound ? "PASS" : "FAIL",
+    `post=${s?.post?.selector}x${s?.post?.count} author=${s?.fields.authorSelector?.selector} text=${s?.fields.textSelector?.selector} conf=${s?.confidence}`);
+  expect(okPost, "suggest must propose the repeated <article> container").toBe(true);
+  expect(s?.fields.textSelector, "suggest must propose a text selector").not.toBeNull();
+  expect(s?.fields.permalinkSelector, "suggest must propose a permalink selector").not.toBeNull();
+  expect(s?.fields.timeSelector, "suggest must propose a time selector").not.toBeNull();
+});
+
+// ---------------------------------------------------------------------------
 test("coverage map: scenarios covered by sibling specs are recorded, not re-run", async () => {
   record("#3b error-streak", "ELSEWHERE", "shares the abort path proven by #3 empty-streak (engine.ts processPost error branch)");
   record("#4 repair round-trip", "ELSEWHERE", "repair-resume.spec.ts (freeze-fix + resume, agent-less; live localhost:7345 verdict out of e2e scope)");

@@ -10,6 +10,7 @@ import type {
   FieldMapResult,
   RuntimeConfig,
   ScheduleConfig,
+  SelectorSuggestion,
 } from "../../lib/types";
 import { send, sendToTab } from "../../lib/messaging";
 import {
@@ -643,6 +644,55 @@ function mkBtn(label: string, fn: () => void, cls?: string): HTMLButtonElement {
   return b;
 }
 
+/** Render selector suggestions with a non-destructive Apply (fills the form). */
+function renderSuggestion(s: SelectorSuggestion | null): void {
+  const box = $("suggestResult");
+  if (!box) return;
+  box.replaceChildren();
+  if (!s || !s.ok || !s.post) {
+    const p = document.createElement("p");
+    p.className = "small";
+    p.textContent = t("suggest.none", lang);
+    box.appendChild(p);
+    setStatus(t("suggest.none", lang));
+    return;
+  }
+  const pairs: Array<[string, string, number | null]> = [
+    ["postSelector", s.post.selector, null],
+    ["authorSelector", s.fields.authorSelector?.selector ?? "", s.fields.authorSelector?.fill ?? null],
+    ["textSelector", s.fields.textSelector?.selector ?? "", s.fields.textSelector?.fill ?? null],
+    ["permalinkSelector", s.fields.permalinkSelector?.selector ?? "", s.fields.permalinkSelector?.fill ?? null],
+    ["timeSelector", s.fields.timeSelector?.selector ?? "", s.fields.timeSelector?.fill ?? null],
+  ];
+
+  const head = document.createElement("p");
+  head.className = "small";
+  head.textContent = t("suggest.header", lang, {
+    note: s.note,
+    confidence: String(Math.round(s.confidence * 100)),
+  });
+  box.appendChild(head);
+
+  const list = document.createElement("ul");
+  list.className = "small";
+  for (const [name, sel, fill] of pairs) {
+    const li = document.createElement("li");
+    li.textContent = sel
+      ? `${name}: ${sel}${fill != null ? `  (${fill}%)` : ""}`
+      : t("suggest.fieldNone", lang, { name });
+    list.appendChild(li);
+  }
+  box.appendChild(list);
+
+  box.appendChild(
+    mkBtn(t("suggest.apply", lang), () => {
+      for (const [name, sel] of pairs) if (sel) setVal(name, sel);
+      switchTab("settings");
+      setStatus(t("suggest.applied", lang));
+    }, "primary"),
+  );
+}
+
 async function renderAdmin(): Promise<void> {
   const list = $("adminList");
   const summary = $("adminSummary");
@@ -1138,6 +1188,17 @@ function bind(): void {
     await refreshOnboard();
   });
   $("fieldMap")?.addEventListener("click", () => void runFieldMap());
+  $("suggest")?.addEventListener("click", async () => {
+    setStatus(t("status.suggesting", lang));
+    const { tab, ready } = await ensureForActiveTab();
+    if (!ready) {
+      notReadyStatus();
+      await refreshSiteAccess();
+      return;
+    }
+    const s = tab.id != null ? await sendToTab(tab.id, { type: "SUGGEST" }) : undefined;
+    renderSuggestion(s ?? null);
+  });
 
   $("start")?.addEventListener("click", async () => {
     if (!activeProfile().lastTestOk &&
