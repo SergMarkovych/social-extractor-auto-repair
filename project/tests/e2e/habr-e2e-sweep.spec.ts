@@ -436,6 +436,56 @@ test("#6 risk-warning: choosing the fast humanity preset surfaces the risk warni
 // ---------------------------------------------------------------------------
 // #4 / #7 — covered elsewhere; recorded for a complete coverage table
 // ---------------------------------------------------------------------------
+// AB#331 — offline export: Admin-tab export downloads the archive straight from
+// chrome.storage with NO site tab / content script open.
+// ---------------------------------------------------------------------------
+test("AB#331 offline export: Admin export downloads from storage with no site tab open", async () => {
+  await resetEngineState();
+  const profileKey = "offline";
+  // Seed a profile + its persisted buffer; NO facebook/site tab is opened here,
+  // so a working export proves the content-script path is not required.
+  await serviceWorker.evaluate(async ({ key }) => {
+    const post = (id: string, author: string, text: string) => ({
+      id, author, text, permalink: `https://example.test/${id}`, timeLabel: "", ts: null,
+      commentCount: 0, comments: [], scrapedAt: new Date().toISOString(), status: "complete",
+    });
+    await chrome.storage.local.set({
+      profiles: { [key]: { key, label: key, urlMatch: "example.test", homeUrl: "" } },
+      activeProfile: key,
+      [`extract_buffer__${key}`]: [post("a1", "Author One", "first archived post"), post("a2", "Author Two", "second archived post")],
+    });
+  }, { key: profileKey });
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`, { waitUntil: "domcontentloaded" });
+  await popup.click('.tab[data-tab="admin"]');
+  await popup.click('.subtab[data-subtab="profiles"]').catch(() => {});
+  const exportBtn = popup.locator('#adminList button', { hasText: "Export" }).first();
+  await exportBtn.waitFor({ state: "visible", timeout: 8_000 });
+
+  const dl = await Promise.all([
+    popup.waitForEvent("download", { timeout: 10_000 }),
+    exportBtn.click(),
+  ]).then(([d]) => d);
+  const dest = path.join(SHOTS, "..", "offline-export.json");
+  await dl.saveAs(dest);
+  await popup.screenshot({ path: path.join(SHOTS, "sweep285-331-offline-export.png") });
+  await popup.close();
+
+  const fs = await import("node:fs");
+  const extract = JSON.parse(fs.readFileSync(dest, "utf8")) as { _schema: string; _meta: { profile: string; totalPosts: number }; posts: unknown[] };
+  const pass =
+    extract._schema === "generic-extract/v1" &&
+    extract.posts.length === 2 &&
+    extract._meta.profile === profileKey &&
+    extract._meta.totalPosts === 2;
+  record("#offline export (AB#331)", pass ? "PASS" : "FAIL", `schema=${extract._schema} posts=${extract.posts.length} profile=${extract._meta.profile}`);
+  expect(extract._schema, "offline export must use the shared generic-extract/v1 envelope").toBe("generic-extract/v1");
+  expect(extract.posts.length, "offline export must contain the persisted posts").toBe(2);
+  expect(extract._meta.profile, "envelope meta names the profile").toBe(profileKey);
+});
+
+// ---------------------------------------------------------------------------
 test("coverage map: scenarios covered by sibling specs are recorded, not re-run", async () => {
   record("#3b error-streak", "ELSEWHERE", "shares the abort path proven by #3 empty-streak (engine.ts processPost error branch)");
   record("#4 repair round-trip", "ELSEWHERE", "repair-resume.spec.ts (freeze-fix + resume, agent-less; live localhost:7345 verdict out of e2e scope)");

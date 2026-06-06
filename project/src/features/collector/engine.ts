@@ -13,7 +13,7 @@ import type {
 import { sleep, rand, Logger } from "../../lib/util";
 import { t } from "../../lib/i18n";
 import { DEFAULT_CONFIG } from "../../lib/config";
-import { loadBuffer, saveBuffer, clearBuffer, sanitize } from "../../lib/storage";
+import { loadBuffer, saveBuffer, clearBuffer, sanitize, buildExtract } from "../../lib/storage";
 import {
   topLevelPosts,
   getAuthor,
@@ -351,16 +351,7 @@ export class Collector {
   // --- export --------------------------------------------------------------
   async export(): Promise<void> {
     await this.persist();
-    const out = {
-      _schema: "generic-extract/v1",
-      _meta: {
-        profile: this.profileKey(),
-        url: location.href.split("?")[0],
-        collectedTo: new Date().toISOString(),
-        totalPosts: this.collected.size,
-      },
-      posts: [...this.collected.values()],
-    };
+    const out = buildExtract(this.profileKey(), [...this.collected.values()], location.href.split("?")[0]);
     this.downloadJson(out, `extract_${this.profileKey()}_${Date.now()}.json`);
   }
 
