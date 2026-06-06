@@ -13,3 +13,4 @@ test-results/
 playwright-report/
 tests/e2e/screenshots/
 tests/e2e/collect-export.json
+tests/e2e/offline-export.json

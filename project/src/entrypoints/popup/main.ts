@@ -18,6 +18,7 @@ import {
   getActiveProfileKey,
   setActiveProfileKey,
   loadBuffer,
+  buildExtract,
   getLog,
   clearBuffer,
   clearLog,
@@ -43,6 +44,17 @@ let lang: Language = "en";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T | null;
+
+/** Download a JSON object from the popup context (no site tab required). */
+function downloadJson(obj: unknown, filename: string): void {
+  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 const NUM = [
   "minStep", "maxStep", "readPauseEvery", "readPauseMin", "readPauseMax",
@@ -704,9 +716,15 @@ async function renderAdmin(): Promise<void> {
       await refreshOnboard();
     }));
     acts.appendChild(mkBtn(t("admin.export", lang), async () => {
-      const tab = await activeTab();
-      if (tab.id != null) await sendToTab(tab.id, { type: "EXPORT" });
-      setStatus(t("admin.exportRequested", lang));
+      // Offline export: read the persisted buffer straight from storage and
+      // download from the popup — no open site tab / content script needed.
+      const posts = await loadBuffer(key);
+      if (!posts.length) {
+        setStatus(t("admin.exportEmpty", lang));
+        return;
+      }
+      downloadJson(buildExtract(key, posts, ""), `extract_${sanitize(key)}_${Date.now()}.json`);
+      setStatus(t("status.exported", lang, { count: String(posts.length) }));
     }));
     acts.appendChild(mkBtn(t("admin.clearBuffer", lang), async () => {
       if (!confirm(t("admin.confirmClearBuffer", lang, { label: p.label || key, count: s.posts }))) return;
@@ -1362,13 +1380,7 @@ function bind(): void {
       logSummary: { entries: log.length, ...counts },
       log, domSnapshot: snapshot, domSnapshotError: snapErr,
     };
-    const blob = new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `repair_pack_${prof.key}_${Date.now()}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadJson(pack, `repair_pack_${prof.key}_${Date.now()}.json`);
     setStatus(snapshot
       ? t("repair.packSavedWithSnapshot", lang, { log: log.length })
       : t("repair.packSaved", lang, { log: log.length, err: snapErr || "" }));

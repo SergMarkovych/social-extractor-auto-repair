@@ -110,6 +110,31 @@ export async function clearBuffer(profileKey: string): Promise<void> {
   await chrome.storage.local.remove(K.buffer(profileKey));
 }
 
+// --- export envelope (single source of truth for the file shape) -----------
+export interface GenericExtract {
+  _schema: "generic-extract/v1";
+  _meta: { profile: string; url: string; collectedTo: string; totalPosts: number };
+  posts: PostRecord[];
+}
+
+/**
+ * Build the generic-extract/v1 envelope. Shared by the content-script engine
+ * (live in-memory buffer) and the popup's offline export (persisted buffer) so
+ * the file shape can never drift between the two paths.
+ */
+export function buildExtract(profileKey: string, posts: PostRecord[], url: string): GenericExtract {
+  return {
+    _schema: "generic-extract/v1",
+    _meta: {
+      profile: sanitize(profileKey),
+      url,
+      collectedTo: new Date().toISOString(),
+      totalPosts: posts.length,
+    },
+    posts,
+  };
+}
+
 // --- log (per profile, ring buffer) ----------------------------------------
 export async function appendLog(profileKey: string, entry: LogEntry): Promise<void> {
   const key = K.log(profileKey);
