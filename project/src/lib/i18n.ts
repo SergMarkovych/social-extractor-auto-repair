@@ -341,6 +341,7 @@ export const MESSAGES: Record<Language, Record<string, string>> = {
     "admin.confirmDeleteProfile": "Delete profile \"${label}\" along with its buffer and log? This can't be undone.",
     "admin.makeActive": "Make active",
     "admin.export": "Export",
+    "admin.exportCsv": "Export CSV",
     "admin.clearBuffer": "Clear buffer",
     "admin.deleteProfile": "Delete profile",
     "admin.exportEmpty": "Nothing to export — the buffer is empty.",

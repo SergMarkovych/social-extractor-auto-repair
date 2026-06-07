@@ -20,6 +20,7 @@ import {
   setActiveProfileKey,
   loadBuffer,
   buildExtract,
+  buildCsv,
   getLog,
   clearBuffer,
   clearLog,
@@ -46,15 +47,20 @@ let lang: Language = "en";
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T | null;
 
-/** Download a JSON object from the popup context (no site tab required). */
-function downloadJson(obj: unknown, filename: string): void {
-  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+/** Download text content from the popup context (no site tab required). */
+function downloadText(text: string, filename: string, mime: string): void {
+  const blob = new Blob([text], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Download a JSON object from the popup context (no site tab required). */
+function downloadJson(obj: unknown, filename: string): void {
+  downloadText(JSON.stringify(obj, null, 2), filename, "application/json");
 }
 
 const NUM = [
@@ -791,6 +797,16 @@ async function renderAdmin(): Promise<void> {
         return;
       }
       downloadJson(buildExtract(key, posts, ""), `extract_${sanitize(key)}_${Date.now()}.json`);
+      setStatus(t("status.exported", lang, { count: String(posts.length) }));
+    }));
+    acts.appendChild(mkBtn(t("admin.exportCsv", lang), async () => {
+      // Same offline path, flat CSV for spreadsheet analysis.
+      const posts = await loadBuffer(key);
+      if (!posts.length) {
+        setStatus(t("admin.exportEmpty", lang));
+        return;
+      }
+      downloadText(buildCsv(posts), `extract_${sanitize(key)}_${Date.now()}.csv`, "text/csv");
       setStatus(t("status.exported", lang, { count: String(posts.length) }));
     }));
     acts.appendChild(mkBtn(t("admin.clearBuffer", lang), async () => {
