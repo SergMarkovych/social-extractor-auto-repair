@@ -684,6 +684,29 @@ function renderSuggestion(s: SelectorSuggestion | null): void {
   }
   box.appendChild(list);
 
+  // Live preview: what the chosen selectors actually extract from the first post.
+  if (s.sample && (s.sample.author || s.sample.text || s.sample.time || s.sample.permalink)) {
+    const pv = document.createElement("div");
+    pv.className = "small";
+    pv.style.cssText = "margin-top:4px; padding:6px; background:#f5f7ff; border-radius:4px;";
+    const head2 = document.createElement("div");
+    head2.style.fontWeight = "600";
+    head2.textContent = t("suggest.sample.header", lang);
+    pv.appendChild(head2);
+    const rows: Array<[string, string]> = [
+      [t("suggest.sample.author", lang), s.sample.author],
+      [t("suggest.sample.text", lang), s.sample.text],
+      [t("suggest.sample.time", lang), s.sample.time],
+      [t("suggest.sample.link", lang), s.sample.permalink],
+    ];
+    for (const [label, val] of rows) {
+      const r = document.createElement("div");
+      r.textContent = `${label}: ${val || t("suggest.sample.empty", lang)}`;
+      pv.appendChild(r);
+    }
+    box.appendChild(pv);
+  }
+
   box.appendChild(
     mkBtn(t("suggest.apply", lang), () => {
       for (const [name, sel] of pairs) if (sel) setVal(name, sel);
