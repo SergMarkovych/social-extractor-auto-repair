@@ -18,7 +18,6 @@ function helpFor(lang: Language): Record<string, string> {
 
 export const HELP: Record<Language, Record<string, string>> = {
   en: helpFor("en"),
-  ru: helpFor("ru"),
 };
 
 export interface RiskProfile {
@@ -48,12 +47,10 @@ function riskFor(lang: Language): Record<string, RiskProfile> {
 
 export const RISK: Record<Language, Record<string, RiskProfile>> = {
   en: riskFor("en"),
-  ru: riskFor("ru"),
 };
 
 export const RISK_NOTE: Record<Language, string> = {
   en: t("risk.note", "en"),
-  ru: t("risk.note", "ru"),
 };
 
 export function platformForHost(host: string, lang: Language): RiskProfile {

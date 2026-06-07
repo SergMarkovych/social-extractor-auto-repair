@@ -25,7 +25,6 @@ import {
   clearLog,
   sanitize,
   getLanguagePreference,
-  setLanguagePreference,
   getActiveRepairJob,
   setActiveRepairJob,
 } from "../../lib/storage";
@@ -1053,13 +1052,6 @@ function bind(): void {
     updateRiskWarning();
     setStatus(t("status.presetReapplied", lang));
   });
-  $("language")?.addEventListener("change", async (e) => {
-    lang = (e.target as HTMLSelectElement).value as Language;
-    await setLanguagePreference(lang);
-    applyStaticI18n();
-    updateRiskWarning();
-    rerenderActiveTab();
-  });
   ["minStep", "maxStep", "sessionLimitMin", "pauseMinMin", "pauseMaxMin", "maxSessionsPerDay"].forEach(
     (id) => $(id)?.addEventListener("input", updateRiskWarning),
   );
@@ -1465,8 +1457,6 @@ function bind(): void {
 // --- init -------------------------------------------------------------------
 async function init(): Promise<void> {
   lang = await getLanguagePreference();
-  const langSel = $<HTMLSelectElement>("language");
-  if (langSel) langSel.value = lang;
   applyStaticI18n();
   await loadState();
   await detectHost();
