@@ -612,14 +612,25 @@ test("AB#338 side-panel monitor loads, resolves i18n, and renders without error"
   );
   const title = await panel.locator("#title").textContent();
   const meta = (await panel.locator("#meta").textContent()) ?? "";
+  // AB#351: Stop + Export controls render (English), and are disabled when no
+  // scriptable site tab is active (the panel page itself is the active tab here).
+  const stopText = (await panel.locator("#panelStop").textContent())?.trim() ?? "";
+  const exportText = (await panel.locator("#panelExport").textContent())?.trim() ?? "";
+  const stopDisabled = await panel.locator("#panelStop").isDisabled();
+  const exportDisabled = await panel.locator("#panelExport").isDisabled();
   await panel.close();
   // The panel page itself is the active tab (chrome-extension://, not https), so
   // tick() lands on the "open a site tab to monitor" branch — proving the full
   // activeTab -> render loop runs end to end without throwing.
-  const pass = title === "Live monitor" && meta.length > 0;
-  record("#side-panel monitor (AB#338)", pass ? "PASS" : "FAIL", `title="${title}" meta.len=${meta.length}`);
+  const pass = title === "Live monitor" && meta.length > 0 && /stop/i.test(stopText) &&
+    /export/i.test(exportText) && stopDisabled && exportDisabled;
+  record("#side-panel monitor (AB#338/351)", pass ? "PASS" : "FAIL",
+    `title="${title}" stop="${stopText}"(${stopDisabled}) export="${exportText}"(${exportDisabled})`);
   expect(title, "monitor renders its localized title").toBe("Live monitor");
   expect(meta.length, "monitor renders a state line via the tick loop").toBeGreaterThan(0);
+  expect(stopText, "Stop control renders an English label").toMatch(/stop/i);
+  expect(exportText, "Export control renders an English label").toMatch(/export/i);
+  expect(stopDisabled && exportDisabled, "controls are disabled with no scriptable tab").toBe(true);
 });
 
 // ---------------------------------------------------------------------------
