@@ -9,7 +9,7 @@
 // the best sub-selector for author / text / time / permalink by fill rate.
 // ============================================================================
 
-import type { SelectorSuggestion, FieldSuggestion } from "../../lib/types";
+import type { SelectorSuggestion, FieldSuggestion, SelectorSample } from "../../lib/types";
 
 const MIN_POST_TEXT = 40; // a post container carries real text
 const SAMPLE = 5; // how many matched posts to probe for field selectors
@@ -186,6 +186,45 @@ const isParseableTime = (el: Element): boolean => {
   return !Number.isNaN(Date.parse(label));
 };
 
+function pickText(post: Element, sel: string | undefined, cap: number): string {
+  if (!sel) return "";
+  try {
+    return ((post.querySelector<HTMLElement>(sel)?.innerText || "").trim()).slice(0, cap);
+  } catch {
+    return "";
+  }
+}
+
+/** Extract what the chosen selectors actually pull from the first matched post. */
+function sampleFrom(post: Element, fields: SelectorSuggestion["fields"]): SelectorSample {
+  let time = "";
+  if (fields.timeSelector) {
+    try {
+      const el = post.querySelector(fields.timeSelector.selector);
+      time = (
+        el?.getAttribute("datetime") ||
+        el?.getAttribute("aria-label") ||
+        el?.getAttribute("title") ||
+        (el as HTMLElement | null)?.innerText ||
+        ""
+      ).trim().slice(0, 40);
+    } catch { /* ignore */ }
+  }
+  let permalink = "";
+  if (fields.permalinkSelector) {
+    try {
+      const el = post.querySelector<HTMLAnchorElement>(fields.permalinkSelector.selector);
+      permalink = (el?.getAttribute("href") || "").split("?")[0].slice(0, 80);
+    } catch { /* ignore */ }
+  }
+  return {
+    author: pickText(post, fields.authorSelector?.selector, 60),
+    text: pickText(post, fields.textSelector?.selector, 120),
+    time,
+    permalink,
+  };
+}
+
 /**
  * Inspect the current page and propose selectors for the 5 collector fields.
  * Pure read-only; returns a structured suggestion the popup renders for review.
@@ -199,6 +238,7 @@ export function suggestSelectors(): SelectorSuggestion {
       url,
       post: null,
       fields: { authorSelector: null, textSelector: null, timeSelector: null, permalinkSelector: null },
+      sample: null,
       confidence: 0,
       note: "no-repeated-container",
     };
@@ -220,6 +260,7 @@ export function suggestSelectors(): SelectorSuggestion {
     url,
     post,
     fields,
+    sample: samples.length ? sampleFrom(samples[0], fields) : null,
     confidence: Math.round(confidence * 100) / 100,
     note: `${post.selector} ×${post.count}`,
   };

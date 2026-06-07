@@ -524,18 +524,23 @@ test("AB#333 auto-suggest: SUGGEST proposes a post container and field selectors
     ok: boolean;
     post: { selector: string; count: number } | null;
     fields: Record<string, { selector: string; fill: number } | null>;
+    sample: { author: string; text: string; time: string; permalink: string } | null;
     confidence: number;
   } | null;
   await page.close();
 
   const okPost = s?.ok === true && s.post?.selector === "article" && Number(s.post?.count) >= 2;
   const fieldsFound = !!(s?.fields.authorSelector && s.fields.textSelector && s.fields.timeSelector && s.fields.permalinkSelector);
-  record("#auto-suggest (AB#333)", okPost && fieldsFound ? "PASS" : "FAIL",
-    `post=${s?.post?.selector}x${s?.post?.count} author=${s?.fields.authorSelector?.selector} text=${s?.fields.textSelector?.selector} conf=${s?.confidence}`);
+  // AB#349 preview: the sample must carry the first post's REAL extracted values.
+  const sampleOk = !!s?.sample && s.sample.author === "user0" && /post body number 0/.test(s.sample.text) && /\/posts\/0$/.test(s.sample.permalink);
+  record("#auto-suggest (AB#333/349)", okPost && fieldsFound && sampleOk ? "PASS" : "FAIL",
+    `post=${s?.post?.selector}x${s?.post?.count} sample.author=${s?.sample?.author} sample.link=${s?.sample?.permalink}`);
   expect(okPost, "suggest must propose the repeated <article> container").toBe(true);
   expect(s?.fields.textSelector, "suggest must propose a text selector").not.toBeNull();
   expect(s?.fields.permalinkSelector, "suggest must propose a permalink selector").not.toBeNull();
   expect(s?.fields.timeSelector, "suggest must propose a time selector").not.toBeNull();
+  expect(s?.sample?.author, "preview must show the first post's real author").toBe("user0");
+  expect(s?.sample?.text, "preview must show the first post's real text").toMatch(/post body number 0/);
 });
 
 // ---------------------------------------------------------------------------

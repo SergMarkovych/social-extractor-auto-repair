@@ -192,6 +192,14 @@ export interface FieldSuggestion {
   fill: number;
 }
 
+/** A live preview of what the suggested selectors actually extract from one post. */
+export interface SelectorSample {
+  author: string;
+  text: string;
+  time: string;
+  permalink: string;
+}
+
 /** Heuristic selector suggestion for a new/broken site (read-only, non-destructive). */
 export interface SelectorSuggestion {
   ok: boolean;
@@ -203,6 +211,7 @@ export interface SelectorSuggestion {
     timeSelector: FieldSuggestion | null;
     permalinkSelector: FieldSuggestion | null;
   };
+  sample: SelectorSample | null;
   confidence: number;
   note: string;
 }
