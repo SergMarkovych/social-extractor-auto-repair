@@ -6,6 +6,8 @@ import type { LogLevel, LogEntry } from "./types";
 import { appendLog } from "./storage";
 import { t } from "./i18n";
 
+export { parseCount } from "./parse-count";
+
 export interface CodedLog {
   code: string;
   params?: Record<string, string | number>;
@@ -16,18 +18,6 @@ export const sleep = (ms: number): Promise<void> =>
 
 export const rand = (a: number, b: number): number =>
   a + Math.floor(Math.random() * (b - a));
-
-/** Parse social counts: "1.2K", "1,234", "5", with RU suffixes. */
-export function parseCount(s: string | null | undefined): number | null {
-  if (!s) return null;
-  const m = s.replace(/\s/g, "").match(/([\d.,]+)\s*([KkКМmМ])?/);
-  if (!m) return null;
-  let n = parseFloat(m[1].replace(/,/g, ""));
-  const suf = (m[2] || "").toLowerCase();
-  if (suf === "k" || suf === "к") n *= 1e3;
-  if (suf === "m" || suf === "м") n *= 1e6;
-  return Number.isNaN(n) ? null : Math.round(n);
-}
 
 /**
  * Storage-backed ring logger. Records only technical facts — never post text
