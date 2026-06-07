@@ -17,9 +17,12 @@
 // per-day caps, blocked/empty/error stops from scheduler.ts still apply.
 // ============================================================================
 
-import type { Profile, ScheduleConfig, RuntimeConfig } from "../../lib/types";
+import type { Profile, RuntimeConfig } from "../../lib/types";
 import { getProfiles, setProfiles, appendLog } from "../../lib/storage";
 import { startAuto } from "./scheduler";
+import { isActive, computeNextRun } from "./recurring-core";
+
+export { computeNextRun } from "./recurring-core";
 
 export const RECUR_PREFIX = "fb_recurring__";
 
@@ -39,48 +42,6 @@ async function bgLog(
   } catch {
     /* ignore */
   }
-}
-
-/** Is a schedule actually active (enabled with sane values)? */
-function isActive(s: ScheduleConfig | undefined): s is ScheduleConfig {
-  if (!s || !s.enabled) return false;
-  if (s.mode === "interval") return s.everyHours >= 1;
-  if (s.mode === "daily") return s.dailyHour >= 0 && s.dailyHour <= 23;
-  return false;
-}
-
-/**
- * Compute the next run time (epoch ms) for a schedule, strictly after `from`.
- * Exported for unit-style checks.
- */
-export function computeNextRun(s: ScheduleConfig, from: number = Date.now()): number {
-  const fromDate = new Date(from);
-
-  if (s.mode === "interval") {
-    const stepMs = Math.max(1, s.everyHours) * 3600_000;
-    let next = from + stepMs;
-    // If weekday-limited, roll forward to an allowed day.
-    if (s.days && s.days.length) {
-      let guard = 0;
-      while (!s.days.includes(new Date(next).getDay()) && guard++ < 14) {
-        next += stepMs;
-      }
-    }
-    return next;
-  }
-
-  // mode === "daily": next occurrence of HH:MM in local time.
-  const candidate = new Date(fromDate);
-  candidate.setHours(s.dailyHour, s.dailyMinute || 0, 0, 0);
-  if (candidate.getTime() <= from) candidate.setDate(candidate.getDate() + 1);
-  // Respect weekday limits.
-  if (s.days && s.days.length) {
-    let guard = 0;
-    while (!s.days.includes(candidate.getDay()) && guard++ < 14) {
-      candidate.setDate(candidate.getDate() + 1);
-    }
-  }
-  return candidate.getTime();
 }
 
 /**
