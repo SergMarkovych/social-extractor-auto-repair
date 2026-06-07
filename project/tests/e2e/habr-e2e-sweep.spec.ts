@@ -634,6 +634,44 @@ test("AB#338 side-panel monitor loads, resolves i18n, and renders without error"
 });
 
 // ---------------------------------------------------------------------------
+// AB#353 — resilient OPEN_AND_START: the SW runs navigate→test→start, so the
+// flow survives the popup closing. Driven from an extension page (no popup),
+// which is exactly the "popup is gone" condition.
+// ---------------------------------------------------------------------------
+test("AB#353 open-and-start: the background runs navigate→test→start with no popup", async () => {
+  test.setTimeout(90_000);
+  await resetEngineState();
+  // Structured stub that matches stubCfg's default selectors (a.auth/div.txt/
+  // time/a.perma), so the SW's pre-start TEST passes and it proceeds to START.
+  const { page, tabId } = await openStub([
+    { author: "Alice", text: "a sufficiently long post body so the pre-start test passes cleanly", iso: "2026-01-01T00:00:00Z", perma: "https://www.facebook.com/posts/1" },
+    { author: "Bob", text: "another sufficiently long post body for the second sample", iso: "2026-01-02T00:00:00Z", perma: "https://www.facebook.com/posts/2" },
+  ]);
+
+  // Hand off to the background exactly as the popup does, then leave — no popup
+  // stays open, proving the SW carries navigate→test→start to completion.
+  const r = await bgMsg({
+    type: "OPEN_AND_START",
+    key: "openstart",
+    tabId,
+    homeUrl: FB_URL,
+    cfg: stubCfg({ key: "openstart" }),
+    cutoff: null,
+  });
+  expect(r?.ok, `OPEN_AND_START must report success: ${JSON.stringify(r)}`).toBe(true);
+
+  // The SW re-navigated the tab; re-resolve it and confirm the engine is running.
+  const s = await pollStatus(tabId, (st) => Number(st.count) > 0 || st.running === false, 30_000);
+  await tabMsg(tabId, { type: "STOP" });
+  await page.close();
+
+  const started = Number(s.count) > 0;
+  record("#open-and-start (AB#353)", started ? "PASS" : "FAIL",
+    `bg.ok=${r?.ok} count=${s.count} running=${s.running} status=${s.status}`);
+  expect(started, "the SW open-and-start must collect at least one post").toBe(true);
+});
+
+// ---------------------------------------------------------------------------
 test("coverage map: scenarios covered by sibling specs are recorded, not re-run", async () => {
   record("#3b error-streak", "ELSEWHERE", "shares the abort path proven by #3 empty-streak (engine.ts processPost error branch)");
   record("#4 repair round-trip", "ELSEWHERE", "repair-resume.spec.ts (freeze-fix + resume, agent-less; live localhost:7345 verdict out of e2e scope)");
