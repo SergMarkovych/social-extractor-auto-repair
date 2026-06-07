@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -75,54 +75,54 @@
   <div class="profilebar">
     <div class="row">
       <select id="profile"></select>
-      <button id="newProfile" data-i18n="btn.newProfile" style="flex:0 0 70px; margin-top:0;">+ новый</button>
-      <button id="pin" data-i18n-title="ui.pin" title="Open in a window" style="flex:0 0 34px; margin-top:0;">📌</button>
+      <button id="newProfile" data-i18n="btn.newProfile" style="flex:0 0 70px; margin-top:0;">+ new</button>
+      <button id="pin" data-i18n-title="ui.pin" title="Open in a window (stays open when you click away)" style="flex:0 0 34px; margin-top:0;">📌</button>
     </div>
   </div>
 
   <div id="onboard" style="font-size:11px; padding:7px; border-radius:4px; margin-bottom:8px; background:#eef4ff; border:1px solid #cfe0ff; color:#234;"></div>
 
   <div class="tabs">
-    <button class="tab active" data-tab="profile" data-i18n="tab.profile">Профиль</button>
-    <button class="tab" data-tab="settings" data-i18n="tab.settings">Настройки</button>
-    <button class="tab" data-tab="test" data-i18n="tab.test">Тест</button>
-    <button class="tab" data-tab="collect" data-i18n="tab.collect">Сбор</button>
-    <button class="tab" data-tab="log" data-i18n="tab.log">Лог</button>
+    <button class="tab active" data-tab="profile" data-i18n="tab.profile">Profile</button>
+    <button class="tab" data-tab="settings" data-i18n="tab.settings">Settings</button>
+    <button class="tab" data-tab="test" data-i18n="tab.test">Test</button>
+    <button class="tab" data-tab="collect" data-i18n="tab.collect">Collect</button>
+    <button class="tab" data-tab="log" data-i18n="tab.log">Log</button>
     <button class="tab" data-tab="debug" data-i18n="tab.debug">Debug</button>
-    <button class="tab" data-tab="admin" data-i18n="tab.admin">Админ</button>
+    <button class="tab" data-tab="admin" data-i18n="tab.admin">Admin</button>
   </div>
 
   <div class="tab-section active" data-section="profile">
-    <h4 data-i18n="profile.siteHeader">Профиль сайта</h4>
-    <label data-i18n="profile.labelLabel">Название профиля</label>
-    <input id="label" type="text" data-i18n-placeholder="profile.labelPlaceholder" placeholder="например: FB группа финансы" />
-    <label data-i18n="profile.urlMatchLabel">URL-фрагмент (для справки)</label>
+    <h4 data-i18n="profile.siteHeader">Site profile</h4>
+    <label data-i18n="profile.labelLabel">Profile name</label>
+    <input id="label" type="text" data-i18n-placeholder="profile.labelPlaceholder" placeholder="e.g.: FB finance group" />
+    <label data-i18n="profile.urlMatchLabel">URL fragment (for reference)</label>
     <input id="urlMatch" type="text" data-i18n-placeholder="profile.urlMatchPlaceholder" placeholder="facebook.com/groups" />
-    <button id="save" data-i18n="btn.saveProfile">Сохранить профиль</button>
-    <div class="small" data-i18n="profile.note">Профиль = отдельный сайт со своими настройками, буфером и логом.</div>
+    <button id="save" data-i18n="btn.saveProfile">Save profile</button>
+    <div class="small" data-i18n="profile.note">A profile = a separate site with its own settings, buffer and log.</div>
 
-    <h4 style="margin-top:14px;" data-i18n="schedule.header">Расписание авто-запуска</h4>
-    <div class="small" data-i18n="schedule.note">Программа сама зайдёт на сайт и проверит ленту по графику. По умолчанию выключено для всех профилей.</div>
+    <h4 style="margin-top:14px;" data-i18n="schedule.header">Auto-run schedule</h4>
+    <div class="small" data-i18n="schedule.note">The extension will open the site and check the feed on a schedule. Off by default for all profiles.</div>
     <label style="display:flex; align-items:center; gap:8px; margin-top:8px;">
       <input id="schedEnabled" type="checkbox" />
-      <span data-i18n="schedule.enableLabel">Включить расписание для этого профиля</span>
+      <span data-i18n="schedule.enableLabel">Enable schedule for this profile</span>
     </label>
 
     <div id="schedBody" style="opacity:0.5; pointer-events:none; margin-top:8px;">
-      <label data-i18n="schedule.modeLabel">Режим</label>
+      <label data-i18n="schedule.modeLabel">Mode</label>
       <select id="schedMode">
-        <option value="interval" data-i18n="schedule.mode.interval">Каждые N часов</option>
-        <option value="daily" data-i18n="schedule.mode.daily">Ежедневно в заданное время</option>
+        <option value="interval" data-i18n="schedule.mode.interval">Every N hours</option>
+        <option value="daily" data-i18n="schedule.mode.daily">Daily at a set time</option>
       </select>
 
       <div id="schedInterval" style="margin-top:6px;">
-        <label data-i18n="schedule.everyHoursLabel">Запускать каждые (часов)</label>
+        <label data-i18n="schedule.everyHoursLabel">Run every (hours)</label>
         <input id="schedEveryHours" type="number" min="1" max="168" value="4" />
-        <div class="small" data-i18n="schedule.everyHoursNote">Например: 4 — каждые 4 часа; 24 — раз в сутки.</div>
+        <div class="small" data-i18n="schedule.everyHoursNote">For example: 4 — every 4 hours; 24 — once a day.</div>
       </div>
 
       <div id="schedDaily" style="margin-top:6px; display:none;">
-        <label data-i18n="schedule.timeLabel">Время запуска (часы:минуты)</label>
+        <label data-i18n="schedule.timeLabel">Run time (hours:minutes)</label>
         <div style="display:flex; gap:6px; align-items:center;">
           <input id="schedHour" type="number" min="0" max="23" value="9" style="width:64px;" />
           <span>:</span>
@@ -130,146 +130,141 @@
         </div>
       </div>
 
-      <label style="margin-top:8px;" data-i18n="schedule.daysLabel">Дни недели (не выбрано = каждый день)</label>
+      <label style="margin-top:8px;" data-i18n="schedule.daysLabel">Days of week (none selected = every day)</label>
       <div id="schedDays" style="display:flex; gap:4px; flex-wrap:wrap;">
-        <label class="small"><input type="checkbox" data-day="1" /> <span data-i18n="schedule.day.mon">Пн</span></label>
-        <label class="small"><input type="checkbox" data-day="2" /> <span data-i18n="schedule.day.tue">Вт</span></label>
-        <label class="small"><input type="checkbox" data-day="3" /> <span data-i18n="schedule.day.wed">Ср</span></label>
-        <label class="small"><input type="checkbox" data-day="4" /> <span data-i18n="schedule.day.thu">Чт</span></label>
-        <label class="small"><input type="checkbox" data-day="5" /> <span data-i18n="schedule.day.fri">Пт</span></label>
-        <label class="small"><input type="checkbox" data-day="6" /> <span data-i18n="schedule.day.sat">Сб</span></label>
-        <label class="small"><input type="checkbox" data-day="0" /> <span data-i18n="schedule.day.sun">Вс</span></label>
+        <label class="small"><input type="checkbox" data-day="1" /> <span data-i18n="schedule.day.mon">Mon</span></label>
+        <label class="small"><input type="checkbox" data-day="2" /> <span data-i18n="schedule.day.tue">Tue</span></label>
+        <label class="small"><input type="checkbox" data-day="3" /> <span data-i18n="schedule.day.wed">Wed</span></label>
+        <label class="small"><input type="checkbox" data-day="4" /> <span data-i18n="schedule.day.thu">Thu</span></label>
+        <label class="small"><input type="checkbox" data-day="5" /> <span data-i18n="schedule.day.fri">Fri</span></label>
+        <label class="small"><input type="checkbox" data-day="6" /> <span data-i18n="schedule.day.sat">Sat</span></label>
+        <label class="small"><input type="checkbox" data-day="0" /> <span data-i18n="schedule.day.sun">Sun</span></label>
       </div>
     </div>
 
-    <button id="schedSave" style="margin-top:8px;" data-i18n="btn.saveSchedule">Сохранить расписание</button>
+    <button id="schedSave" style="margin-top:8px;" data-i18n="btn.saveSchedule">Save schedule</button>
     <div id="schedStatus" class="small" style="margin-top:6px; color:#888;"></div>
-    <div class="small" style="margin-top:4px; color:#a33;" data-i18n="schedule.safetyNote">Безопасность: плановый запуск использует те же «человеческие» паузы и стопы по блокировке. Это не ускорение, а замена ручного клика.</div>
+    <div class="small" style="margin-top:4px; color:#a33;" data-i18n="schedule.safetyNote">Safety: a scheduled run uses the same human-like pauses and block-stops. It's not a speed-up, just a stand-in for the manual click.</div>
   </div>
 
   <div class="tab-section" data-section="settings">
-    <h4 data-i18n="settings.humanityHeader">Человечность</h4>
-    <label data-i18n="settings.presetLabel">Пресет (выставляет задержки разом)</label>
+    <h4 data-i18n="settings.humanityHeader">Humanity</h4>
+    <label data-i18n="settings.presetLabel">Preset (sets all delays at once)</label>
     <select id="humanity">
-      <option value="paranoid" data-i18n="settings.preset.paranoid">Параноик (медленно, безопасно)</option>
-      <option value="careful" data-i18n="settings.preset.careful">Осторожный (баланс)</option>
-      <option value="fast" data-i18n="settings.preset.fast">Быстрый (рискованно)</option>
-      <option value="custom" data-i18n="settings.preset.custom">Свои значения</option>
+      <option value="paranoid" data-i18n="settings.preset.paranoid">Paranoid (slow, safe)</option>
+      <option value="careful" data-i18n="settings.preset.careful">Careful (balanced)</option>
+      <option value="fast" data-i18n="settings.preset.fast">Fast (risky)</option>
+      <option value="custom" data-i18n="settings.preset.custom">Custom values</option>
     </select>
     <div id="riskWarn" style="display:none; margin-top:8px; padding:8px; border:1px solid #a00; border-radius:4px; background:#fff4f4; color:#700; font-size:11px; white-space:pre-wrap;"></div>
     <div class="row half">
-      <div><label data-i18n="settings.minStep">Задержка мин (мс)</label><input id="minStep" type="number" /></div>
-      <div><label data-i18n="settings.maxStep">Задержка макс (мс)</label><input id="maxStep" type="number" /></div>
+      <div><label data-i18n="settings.minStep">Delay min (ms)</label><input id="minStep" type="number" /></div>
+      <div><label data-i18n="settings.maxStep">Delay max (ms)</label><input id="maxStep" type="number" /></div>
     </div>
     <div class="row half">
-      <div><label data-i18n="settings.readPauseEvery">Пауза-чтение каждые N</label><input id="readPauseEvery" type="number" /></div>
-      <div><label data-i18n="settings.scrollBackChance">Скролл вверх (0..1)</label><input id="scrollBackChance" type="number" step="0.05" /></div>
+      <div><label data-i18n="settings.readPauseEvery">Read pause every N</label><input id="readPauseEvery" type="number" /></div>
+      <div><label data-i18n="settings.scrollBackChance">Scroll back up (0..1)</label><input id="scrollBackChance" type="number" step="0.05" /></div>
     </div>
     <div class="row half">
-      <div><label data-i18n="settings.readPauseMin">Пауза мин (мс)</label><input id="readPauseMin" type="number" /></div>
-      <div><label data-i18n="settings.readPauseMax">Пауза макс (мс)</label><input id="readPauseMax" type="number" /></div>
+      <div><label data-i18n="settings.readPauseMin">Pause min (ms)</label><input id="readPauseMin" type="number" /></div>
+      <div><label data-i18n="settings.readPauseMax">Pause max (ms)</label><input id="readPauseMax" type="number" /></div>
     </div>
 
-    <h4 data-i18n="settings.collectHeader">Параметры сбора</h4>
+    <h4 data-i18n="settings.collectHeader">Collection parameters</h4>
     <div class="row half">
-      <div><label data-i18n="settings.saveEvery">Сохранять каждые N</label><input id="saveEvery" type="number" /></div>
-      <div><label data-i18n="settings.sessionLimitMin">Лимит сессии (мин)</label><input id="sessionLimitMin" type="number" /></div>
+      <div><label data-i18n="settings.saveEvery">Save every N</label><input id="saveEvery" type="number" /></div>
+      <div><label data-i18n="settings.sessionLimitMin">Session limit (min)</label><input id="sessionLimitMin" type="number" /></div>
     </div>
-    <label data-i18n="settings.staleLimit">Стоп после N шагов без новых (staleLimit)</label>
+    <label data-i18n="settings.staleLimit">Stop after N steps with no new posts (staleLimit)</label>
     <input id="staleLimit" type="number" />
     <div class="row half">
-      <div><label data-i18n="settings.maxEmptyStreak">Стоп: пустых постов подряд</label><input id="maxEmptyStreak" type="number" /></div>
-      <div><label data-i18n="settings.maxErrorStreak">Стоп: ошибок подряд</label><input id="maxErrorStreak" type="number" /></div>
+      <div><label data-i18n="settings.maxEmptyStreak">Stop: empty posts in a row</label><input id="maxEmptyStreak" type="number" /></div>
+      <div><label data-i18n="settings.maxErrorStreak">Stop: errors in a row</label><input id="maxErrorStreak" type="number" /></div>
     </div>
-    <label data-i18n="settings.cutoff">Собирать посты не старше (YYYY-MM-DD)</label>
+    <label data-i18n="settings.cutoff">Collect posts no older than (YYYY-MM-DD)</label>
     <input id="cutoff" type="date" />
 
     <details>
-      <summary data-i18n="settings.selectorsSummary">Селекторы и кнопки (для другого сайта)</summary>
+      <summary data-i18n="settings.selectorsSummary">Selectors and buttons (for another site)</summary>
       <label>postSelector</label><input id="postSelector" type="text" />
       <label>authorSelector</label><input id="authorSelector" type="text" />
       <label>textSelector</label><input id="textSelector" type="text" />
       <label>permalinkSelector</label><input id="permalinkSelector" type="text" />
       <label>timeSelector</label><input id="timeSelector" type="text" />
-      <label data-i18n="settings.expandTexts">Тексты "развернуть" (через запятую)</label><textarea id="expandTexts" rows="2"></textarea>
-      <label data-i18n="settings.moreCommentsTexts">Тексты "ещё комментарии"</label><textarea id="moreCommentsTexts" rows="2"></textarea>
-      <label data-i18n="settings.moreRepliesTexts">Тексты "ещё ответы"</label><textarea id="moreRepliesTexts" rows="2"></textarea>
-      <label data-i18n="settings.blockedTexts">Тексты-признаки блокировки</label><textarea id="blockedTexts" rows="2"></textarea>
+      <label data-i18n="settings.expandTexts">"Expand" texts (comma-separated)</label><textarea id="expandTexts" rows="2"></textarea>
+      <label data-i18n="settings.moreCommentsTexts">"More comments" texts</label><textarea id="moreCommentsTexts" rows="2"></textarea>
+      <label data-i18n="settings.moreRepliesTexts">"More replies" texts</label><textarea id="moreRepliesTexts" rows="2"></textarea>
+      <label data-i18n="settings.blockedTexts">Block-indicator texts</label><textarea id="blockedTexts" rows="2"></textarea>
     </details>
-    <button id="reapplyPreset" data-i18n="btn.reapplyPreset">↺ Применить пресет сайта</button>
-    <label data-i18n="settings.languageLabel">Язык интерфейса</label>
-    <select id="language">
-      <option value="en">English</option>
-      <option value="ru">Русский</option>
-    </select>
-    <button id="saveSettings" class="primary" data-i18n="btn.saveProfile">Сохранить профиль</button>
+    <button id="reapplyPreset" data-i18n="btn.reapplyPreset">↺ Re-apply site preset (selectors + buttons)</button>
+    <button id="saveSettings" class="primary" data-i18n="btn.saveProfile">Save profile</button>
   </div>
 
   <div class="tab-section" data-section="test">
-    <h4 data-i18n="test.header">Тест-режим (безопасно: ничего не собирает)</h4>
-    <button id="enableSite" data-i18n="site.enableBtn" style="display:none;">Включить на этом сайте</button>
-    <div id="enableSiteHint" class="small" data-i18n="site.enableHint" style="display:none;">Этому сайту нужно одноразовое разрешение, чтобы сборщик мог работать здесь.</div>
-    <button id="test" class="primary" data-i18n="btn.test">🧪 Проверить работу на этой странице</button>
-    <button id="fieldMap" data-i18n="btn.fieldMap">🗺 Карта полей (что доступно / что собираем)</button>
-    <button id="suggest" data-i18n="btn.suggest">🔎 Подобрать селекторы для этой страницы</button>
+    <h4 data-i18n="test.header">Test mode (safe: collects nothing)</h4>
+    <button id="enableSite" data-i18n="site.enableBtn" style="display:none;">Enable on this site</button>
+    <div id="enableSiteHint" class="small" data-i18n="site.enableHint" style="display:none;">This site needs one-time permission so the collector can run here. Facebook works out of the box; other sites you enable yourself.</div>
+    <button id="test" class="primary" data-i18n="btn.test">🧪 Check it works on this page</button>
+    <button id="fieldMap" data-i18n="btn.fieldMap">🗺 Field map (what's available / what we collect)</button>
+    <button id="suggest" data-i18n="btn.suggest">🔎 Suggest selectors for this page</button>
     <div id="suggestResult"></div>
     <div id="fields"></div>
   </div>
 
   <div class="tab-section" data-section="collect">
-    <h4 data-i18n="collect.autoHeader">Авто-режим (один запуск → сам собирает весь период)</h4>
+    <h4 data-i18n="collect.autoHeader">Auto mode (one start → collects the whole period)</h4>
     <div class="row half">
-      <div><label data-i18n="collect.pauseMinMin">Пауза между сессиями мин (мин)</label><input id="pauseMinMin" type="number" value="60" /></div>
-      <div><label data-i18n="collect.pauseMaxMin">Пауза макс (мин)</label><input id="pauseMaxMin" type="number" value="120" /></div>
+      <div><label data-i18n="collect.pauseMinMin">Pause between sessions min (min)</label><input id="pauseMinMin" type="number" value="60" /></div>
+      <div><label data-i18n="collect.pauseMaxMin">Pause max (min)</label><input id="pauseMaxMin" type="number" value="120" /></div>
     </div>
-    <label data-i18n="collect.maxSessionsPerDay">Макс сессий в сутки</label>
+    <label data-i18n="collect.maxSessionsPerDay">Max sessions per day</label>
     <input id="maxSessionsPerDay" type="number" value="8" />
-    <button id="autoStart" class="primary" data-i18n="btn.autoStart">▶ Старт АВТО (до даты отсечки)</button>
-    <button id="autoStop" data-i18n="btn.autoStop">■ Стоп авто</button>
+    <button id="autoStart" class="primary" data-i18n="btn.autoStart">▶ Start AUTO (until cutoff date)</button>
+    <button id="autoStop" data-i18n="btn.autoStop">■ Stop auto</button>
 
-    <h4 data-i18n="collect.manualHeader">Ручной режим / экспорт</h4>
-    <button id="start" data-i18n="btn.startSession">Старт одной сессии</button>
+    <h4 data-i18n="collect.manualHeader">Manual mode / export</h4>
+    <button id="start" data-i18n="btn.startSession">Start one session</button>
     <div class="row">
-      <button id="stop" data-i18n="btn.stopDownload">Стоп + скачать</button>
-      <button id="refresh" data-i18n="btn.statusRefresh">Статус</button>
+      <button id="stop" data-i18n="btn.stopDownload">Stop + download</button>
+      <button id="refresh" data-i18n="btn.statusRefresh">Status</button>
     </div>
-    <button id="export" data-i18n="btn.exportNow">Экспорт сейчас (не останавливая)</button>
-    <button id="clear" data-i18n="btn.clearBuffer">Очистить буфер</button>
-    <div class="warn" data-i18n="collect.warn">Не оставлять без присмотра. Сессия остановится по таймеру/капче.</div>
+    <button id="export" data-i18n="btn.exportNow">Export now (without stopping)</button>
+    <button id="clear" data-i18n="btn.clearBuffer">Clear buffer</button>
+    <div class="warn" data-i18n="collect.warn">Don't leave it unattended. The session stops on a timer or captcha.</div>
   </div>
 
   <div class="tab-section" data-section="log">
-    <h4 data-i18n="log.header">Починка и доработки</h4>
-    <div class="small" data-i18n="log.intro">Опишите, что добавить или что не работает. Можно приложить файлы. Нажмите «Отправить» — починка запустится сама, статус появится ниже.</div>
+    <h4 data-i18n="log.header">Repair and improvements</h4>
+    <div class="small" data-i18n="log.intro">Describe what to add or what isn't working. You can attach files. Press "Send" — the repair starts on its own and the status shows below.</div>
 
-    <textarea id="repairMsg" rows="3" data-i18n-placeholder="log.msgPlaceholder" placeholder="Например: «Не собирается текст постов» или «Добавь сбор количества репостов»" style="width:100%; box-sizing:border-box; margin-top:6px; font-size:12px;"></textarea>
+    <textarea id="repairMsg" rows="3" data-i18n-placeholder="log.msgPlaceholder" placeholder="e.g. &quot;Post text isn't being collected&quot; or &quot;Add share-count collection&quot;" style="width:100%; box-sizing:border-box; margin-top:6px; font-size:12px;"></textarea>
 
     <input id="repairFiles" type="file" multiple style="display:none;" />
     <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
-      <button id="repairAttach" data-i18n="btn.repairAttach">📎 Приложить файлы</button>
-      <button id="repairSend" class="primary" data-i18n="btn.repairSend">🚀 Отправить на починку</button>
+      <button id="repairAttach" data-i18n="btn.repairAttach">📎 Attach files</button>
+      <button id="repairSend" class="primary" data-i18n="btn.repairSend">🚀 Send for repair</button>
     </div>
     <div id="repairAttached" class="small" style="margin-top:4px; color:#888;"></div>
 
-    <div id="repairStatus" style="margin-top:8px; padding:8px; border-radius:4px; background:#f4f4f4; font-size:12px; min-height:18px;" data-i18n="log.ready">Готов принять задачу.</div>
+    <div id="repairStatus" style="margin-top:8px; padding:8px; border-radius:4px; background:#f4f4f4; font-size:12px; min-height:18px;" data-i18n="log.ready">Ready for a task.</div>
 
     <details style="margin-top:10px;">
-      <summary class="small" style="cursor:pointer;" data-i18n="log.advanced">Расширенное (лог вручную)</summary>
+      <summary class="small" style="cursor:pointer;" data-i18n="log.advanced">Advanced (manual log)</summary>
       <div style="margin-top:6px;">
-        <button id="getLog" data-i18n="btn.getLog">⬇ Скачать лог ошибок</button>
-        <button id="clearLog" data-i18n="btn.clearLog">Очистить лог</button>
-        <button id="repairPack" data-i18n="btn.repairPack">🛠 Сохранить пакет для починки (файл)</button>
-        <div class="small" style="margin-top:4px;" data-i18n="log.packNote">Пакет = технический лог + обезличенная СТРУКТУРА страницы (без текстов и имён).</div>
+        <button id="getLog" data-i18n="btn.getLog">⬇ Download error log</button>
+        <button id="clearLog" data-i18n="btn.clearLog">Clear log</button>
+        <button id="repairPack" data-i18n="btn.repairPack">🛠 Save repair pack (file)</button>
+        <div class="small" style="margin-top:4px;" data-i18n="log.packNote">Pack = technical log + anonymized page STRUCTURE (no text or names).</div>
       </div>
     </details>
-    <div class="small" style="margin-top:6px;" data-i18n="log.persistNote">Лог копится между сессиями отдельно для каждого профиля.</div>
+    <div class="small" style="margin-top:6px;" data-i18n="log.persistNote">The log builds up across sessions, separately for each profile.</div>
   </div>
 
   <div class="tab-section" data-section="debug">
-    <h4 data-i18n="debug.header">Debug-панель (живое состояние)</h4>
-    <div class="small" data-i18n="debug.note">Обновляется раз в секунду, пока открыта эта вкладка.</div>
-    <button id="openMonitor" data-i18n="monitor.openBtn">📊 Открыть монитор (боковая панель)</button>
-    <div id="debugBody" style="font-family:monospace; font-size:10px; background:#1e1e1e; color:#ddd; padding:8px; border-radius:4px; margin-top:6px; max-height:340px; overflow:auto; white-space:pre-wrap;" data-i18n="debug.hint">Откройте во время сбора, чтобы видеть живой поток.</div>
+    <h4 data-i18n="debug.header">Debug panel (live state)</h4>
+    <div class="small" data-i18n="debug.note">Refreshes once a second while this tab is open.</div>
+    <button id="openMonitor" data-i18n="monitor.openBtn">📊 Open live monitor (side panel)</button>
+    <div id="debugBody" style="font-family:monospace; font-size:10px; background:#1e1e1e; color:#ddd; padding:8px; border-radius:4px; margin-top:6px; max-height:340px; overflow:auto; white-space:pre-wrap;" data-i18n="debug.hint">Open it during collection to watch the live stream.</div>
   </div>
 
   <div class="tab-section" data-section="admin">
@@ -279,7 +274,7 @@
     </div>
 
     <div class="subsection active" data-subsection="profiles">
-      <h4 data-i18n="admin.allProfiles">Все профили</h4>
+      <h4 data-i18n="admin.allProfiles">All profiles</h4>
       <div id="adminSummary" class="small"></div>
       <div id="adminList"></div>
     </div>
@@ -290,7 +285,7 @@
     </div>
   </div>
 
-  <div id="status" data-i18n="status.ready">Готов.</div>
+  <div id="status" data-i18n="status.ready">Ready.</div>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>

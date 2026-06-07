@@ -11,7 +11,7 @@ import type {
   LogEntry,
   SchedulerState,
 } from "./types";
-import { type Language, resolveDefaultLanguage } from "./i18n";
+import { type Language } from "./i18n";
 
 export const SCHEMA_VERSION = 2;
 
@@ -165,17 +165,14 @@ export async function setSchedulerState(state: SchedulerState): Promise<void> {
 }
 
 // --- language preference (global, not per-profile) -------------------------
+// English-only: a single locale, so the preference is constant. Kept as
+// functions so callers (and any future locale) need no change.
 export async function getLanguagePreference(): Promise<Language> {
-  const g = await chrome.storage.local.get(K.language);
-  const stored = g[K.language];
-  if (stored === "en" || stored === "ru") return stored;
-  const resolved = resolveDefaultLanguage();
-  await chrome.storage.local.set({ [K.language]: resolved });
-  return resolved;
+  return "en";
 }
 
-export async function setLanguagePreference(lang: Language): Promise<void> {
-  await chrome.storage.local.set({ [K.language]: lang });
+export async function setLanguagePreference(_lang: Language): Promise<void> {
+  /* no-op: single locale */
 }
 
 // --- active repair job (global, survives popup close/reopen) ----------------

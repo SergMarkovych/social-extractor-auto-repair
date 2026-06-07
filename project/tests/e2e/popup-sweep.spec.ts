@@ -49,7 +49,7 @@ const INVENTORY: Record<string, string[]> = {
     "saveEvery", "sessionLimitMin", "staleLimit", "maxEmptyStreak", "maxErrorStreak", "cutoff",
     "postSelector", "authorSelector", "textSelector", "permalinkSelector", "timeSelector",
     "expandTexts", "moreCommentsTexts", "moreRepliesTexts", "blockedTexts",
-    "reapplyPreset", "language", "saveSettings",
+    "reapplyPreset", "saveSettings",
   ],
   test: ["enableSite", "test", "fieldMap", "fields"],
   collect: [
