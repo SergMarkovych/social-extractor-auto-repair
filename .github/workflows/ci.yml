@@ -1,0 +1,45 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: project
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # full history so wxt.config's git-based version (rev-list --count) is accurate
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: project/package-lock.json
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npm run compile
+
+      - name: Build (wxt -> .output/chrome-mv3)
+        run: npm run build
+
+      - name: Smoke gate (compile + build + selector sanity)
+        run: node scripts/smoke-check.mjs
+
+      # Pure-logic unit tests only — these launch no browser, so they run on a
+      # headless CI runner without `playwright install` / xvfb. The browser e2e
+      # specs need headful Chromium (the MV3 service worker doesn't register under
+      # --headless=new) and are run locally.
+      - name: Unit tests (pure logic)
+        run: >
+          npx playwright test --config tests/e2e/playwright.config.ts
+          parse-count.spec.ts recurring-core.spec.ts buffer-stats.spec.ts
+          search-posts.spec.ts sanitize.spec.ts
