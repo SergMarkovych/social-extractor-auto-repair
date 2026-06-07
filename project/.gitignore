@@ -2,6 +2,8 @@ node_modules/
 .output/
 .wxt/
 *.log
+__pycache__/
+*.pyc
 
 # runtime repair artifacts — may contain DOM structure snapshots (privacy)
 incoming/*

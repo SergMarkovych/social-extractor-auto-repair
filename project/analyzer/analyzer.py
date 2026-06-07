@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """
-Analyzer под цель: извлечь из обсуждений ЧТО советовали купить (тикеры/ETF/бонды,
-упоминаемые в контексте TFSA, CA/US) и КАКОЙ результат упоминался.
+Analyzer for the goal: extract from discussions WHAT people advised buying
+(tickers/ETFs/bonds mentioned in the context of TFSA, CA/US) and WHAT outcome
+was mentioned.
 
-Разметка (НЕ финансовый вердикт — для отдельного анализа потом):
-  advice      : buy | sell | hold | mention   (что рекомендовали)
-  instrument  : stock | etf | bond | unknown   (тип инструмента, по эвристике)
-  tfsa_mentioned : bool                         (упомянут ли TFSA рядом)
+Labeling (NOT a financial verdict — for separate analysis later):
+  advice      : buy | sell | hold | mention   (what was recommended)
+  instrument  : stock | etf | bond | unknown   (instrument type, by heuristic)
+  tfsa_mentioned : bool                         (whether TFSA was mentioned nearby)
   region      : CA | US | both | unknown
-  outcome     : up | down | profit | loss | flat | none  (что вышло, если сказано)
-  tickers     : список тикеров
+  outcome     : up | down | profit | loss | flat | none  (what happened, if stated)
+  tickers     : list of tickers
 
-Склеивает несколько файлов, дедуп по id. Это извлечение сигналов, не совет.
+Merges several files, dedup by id. This is signal extraction, not advice.
 
-Запуск:
+Run:
   python analyzer.py extract_*.json --since 2024-01-01 --out advice.json
   python analyzer.py extract_*.json --format csv --out advice.csv
 """
@@ -21,29 +22,29 @@ Analyzer под цель: извлечь из обсуждений ЧТО сов
 import argparse, glob, json, re, csv
 from datetime import datetime
 
-# --- тикеры ---
+# --- tickers ---
 TICKER_RE = re.compile(r"(?:\$[A-Z]{1,5}\b)|(?<![A-Za-z])[A-Z]{2,5}(?![A-Za-z])")
 TICKER_STOP = {"OK","LOL","USD","EUR","CAD","RUB","CEO","IPO","ETF","FAQ","URL",
                "DM","PM","AM","USA","UK","EU","FB","ОК","TFSA","RRSP","RESP",
                "IRA","DRIP","YOLO","ATH","EPS","PE","YTD","CAGR"}
 
-# Известные ETF-подсказки (расширяемо) — помогают классу instrument
+# Known ETF hints (extensible) — help the instrument class
 ETF_HINTS = {"VFV","VOO","SPY","QQQ","VTI","XEQT","VEQT","VGRO","ZSP","XUS",
              "VDY","SCHD","VYM","ARKK","BND","XBB","ZAG","VAB","HXT","VCN","XIC"}
 
-# --- лексика советов ---
+# --- advice lexicon ---
 BUY = ["купил","куплю","покупаю","买","buy","bought","buying","add","added",
        "брал","взял","набираю","accumulate","long","лонг","зашёл","зашел","beru","беру"]
 SELL = ["продал","продаю","sell","sold","selling","шорт","short","скинул","вышел","выход","exit","dump","трим","trim"]
 HOLD = ["держу","hold","holding","удерживаю","долгосрок","hodl","keep"]
 
-# --- лексика результата ---
+# --- outcome lexicon ---
 UP   = ["вырос","вырос","выросла","рост","взлетел","up","rose","gained","pump","ракета","moon","x2","x3","удвоил","утроил","плюс","green","зелён"]
 DOWN = ["упал","упала","падение","рухнул","down","dropped","fell","dump","-","минус","red","красн","слил","просел"]
 PROFIT = ["прибыль","профит","profit","заработал","plus","в плюсе","взял профит","реализовал прибыль","gain"]
 LOSS = ["убыток","loss","потерял","слил","в минусе","минус","списал","зафиксировал убыток"]
 
-# --- TFSA / регион ---
+# --- TFSA / region ---
 TFSA = ["tfsa","тфса","тфс","tax-free"]
 CA_HINTS = ["канад","canada",".to","tsx","cad","rrsp","wealthsimple","questrade","tfsa"]
 US_HINTS = ["сша","u.s.","usa","nyse","nasdaq","roth","ira","robinhood","fidelity"]
@@ -108,7 +109,7 @@ def relevance(text, tickers, advice):
 
 
 def analyze_unit(text):
-    """Разметка одного куска текста (пост или комментарий)."""
+    """Label a single piece of text (post or comment)."""
     tickers = find_tickers(text)
     advice = classify_advice(text)
     return {
@@ -136,18 +137,18 @@ def load_all(paths):
 
 
 # ============================================================================
-# АВТО-ПРОФИЛИРОВАНИЕ: анализатор сам смотрит, какие поля заполнены,
-# и решает, какие метрики доверия вообще можно посчитать на этих данных.
+# AUTO-PROFILING: the analyzer itself looks at which fields are filled in
+# and decides which trust metrics can be computed at all on this data.
 # ============================================================================
 
 FIELD_METRICS = {
-    # поле в данных : (название метрики, как считать пригодность)
-    "author":          "автор известен (база для частоты появления)",
-    "authorProfile":   "стабильный id автора (точная дедупликация авторов)",
-    "badges":          "роль-бейджи (admin/mod/top contributor)",
-    "reactions":       "реакции (вовлечённость/популярность)",
-    "ts":              "абсолютная дата (динамика во времени)",
-    "commentCount":    "число комментариев (обсуждаемость)",
+    # data field : (metric name, how to judge usability)
+    "author":          "author is known (basis for appearance frequency)",
+    "authorProfile":   "stable author id (exact author deduplication)",
+    "badges":          "role badges (admin/mod/top contributor)",
+    "reactions":       "reactions (engagement/popularity)",
+    "ts":              "absolute date (dynamics over time)",
+    "commentCount":    "number of comments (discussability)",
 }
 
 def fill_rate(values):
@@ -158,7 +159,7 @@ def fill_rate(values):
     return filled / n
 
 def profile_metrics(posts):
-    """Смотрим, какие поля присутствуют и насколько заполнены — по постам и комментариям."""
+    """Look at which fields are present and how filled they are — across posts and comments."""
     units = []
     for p in posts:
         units.append(p)
@@ -177,7 +178,7 @@ def profile_metrics(posts):
     return report, len(units)
 
 def aggregate_authors(posts):
-    """Агрегаты по авторам: активность (частота), средние реакции, бейджи, окно дат."""
+    """Per-author aggregates: activity (frequency), average reactions, badges, date window."""
     from collections import defaultdict
     agg = defaultdict(lambda: {
         "appearances": 0, "posts": 0, "comments": 0,
@@ -223,15 +224,15 @@ def aggregate_authors(posts):
             "badges": sorted(a["badges"]),
             "active_span_days": span_days,
         })
-    # сортируем по активности (частоте появления) — то, чему вы хотите верить больше
+    # sort by activity (appearance frequency) — what you want to trust more
     out.sort(key=lambda x: -x["appearances"])
     return out
 
 
 def summarize_pack(path):
-    """Прочитать repair-pack/v1 (лог + обезличенная структура страницы) и
-    выдать машинно-читаемый диагноз. Печатает текст для человека и блок
-    REPAIR-JSON, удобный для парсинга агентом."""
+    """Read a repair-pack/v1 (log + anonymized page structure) and emit a
+    machine-readable diagnosis. Prints human-readable text and a REPAIR-JSON
+    block convenient for an agent to parse."""
     with open(path, "r", encoding="utf-8") as f:
         pack = json.load(f)
     if pack.get("_schema") != "repair-pack/v1":
@@ -245,41 +246,41 @@ def summarize_pack(path):
     log = pack.get("log", [])
     levels = Counter(e.get("level") for e in log)
 
-    print(f"=== ПАКЕТ ПОЧИНКИ: {path} ===")
-    print(f"Профиль: {prof.get('label')} ({prof.get('key')})  url~={prof.get('urlMatch')}")
-    print(f"Сформирован: {pack.get('generatedAt')}")
-    print(f"Лог: {pack.get('logSummary')}")
+    print(f"=== REPAIR PACK: {path} ===")
+    print(f"Profile: {prof.get('label')} ({prof.get('key')})  url~={prof.get('urlMatch')}")
+    print(f"Generated: {pack.get('generatedAt')}")
+    print(f"Log: {pack.get('logSummary')}")
 
-    print("\nТекущие селекторы и сколько элементов они находят СЕЙЧАС:")
+    print("\nCurrent selectors and how many elements they find NOW:")
     broken = []
     for name, sel in sels.items():
         n = counts.get(name, "-")
         flag = ""
         if isinstance(n, int):
             if n == -1:
-                flag = "  ! НЕКОРРЕКТНЫЙ СИНТАКСИС"; broken.append(name)
+                flag = "  ! INVALID SYNTAX"; broken.append(name)
             elif n == 0:
-                flag = "  ! НИЧЕГО НЕ НАХОДИТ"; broken.append(name)
+                flag = "  ! FINDS NOTHING"; broken.append(name)
         print(f"  {name}: {sel!r} -> {n}{flag}")
 
     if snap:
-        print(f"\nПостов на странице по postSelector: {snap.get('postsOnPage')}")
-        print("Обезличенная СТРУКТУРА (для подбора новых селекторов):")
+        print(f"\nPosts on page by postSelector: {snap.get('postsOnPage')}")
+        print("Anonymized STRUCTURE (for picking new selectors):")
         for i, sk in enumerate(snap.get("skeletons", []), 1):
-            print(f"  --- фрагмент {i} ---")
+            print(f"  --- fragment {i} ---")
             for line in str(sk).splitlines():
                 print("  " + line)
     else:
-        print("\n! Структура не приложена. Починка селекторов будет вслепую -")
-        print("  попросите пересохранить пакет на вкладке сайта.")
+        print("\n! No structure attached. Selector repair will be blind -")
+        print("  ask to re-save the pack on the site tab.")
 
     if broken:
         cause = "stale_selectors"
-        hint = "Сломаны: " + ", ".join(broken) + ". Подберите новые по структуре выше."
+        hint = "Broken: " + ", ".join(broken) + ". Pick new ones based on the structure above."
     elif levels.get("error", 0) and any(
         "error_streak" in str(e.get("where", "")) or e.get("stack") for e in log):
         cause = "parser_bug"
-        hint = "Ошибка в коде парсера (есть стектрейсы). Чините parser.ts/engine.ts."
+        hint = "Error in parser code (stack traces present). Fix parser.ts/engine.ts."
     elif any(
         e.get("where", "").endswith("blocked")
         or "block" in (e.get("code", "") or "")
@@ -288,29 +289,29 @@ def summarize_pack(path):
         for e in log
     ):
         cause = "blocked"
-        hint = "Сигнал блокировки/капчи. Код не трогать, увеличить задержки."
+        hint = "Block/captcha signal. Do not touch the code, increase delays."
     elif levels.get("error", 0) == 0 and levels.get("warn", 0) == 0:
         cause = "clean"
-        hint = "Ошибок нет. Вероятно это запрос новой фичи, а не баг."
+        hint = "No errors. Probably a new-feature request, not a bug."
     else:
         cause = "unknown"
-        hint = "Однозначной причины нет - смотрите лог и структуру."
+        hint = "No clear-cut cause - check the log and structure."
 
-    print("\n=== REPAIR-JSON (для агента) ===")
+    print("\n=== REPAIR-JSON (for the agent) ===")
     print(json.dumps({
         "cause": cause, "brokenSelectors": broken, "hint": hint,
         "currentSelectors": sels, "selectorCounts": counts,
         "hasSnapshot": bool(snap), "logLevels": dict(levels),
     }, ensure_ascii=False, indent=2))
-    print("\nЧто делать агенту:")
-    print("  stale_selectors -> правьте ТОЛЬКО селекторы в src/lib/config.ts (данные).")
-    print("  parser_bug      -> правьте parser.ts/engine.ts, затем npm run compile && npm run build.")
-    print("  blocked         -> код не трогать, изменить настройки человечности.")
-    print("  clean           -> вероятно запрос фичи; работайте по тексту задачи.")
+    print("\nWhat the agent should do:")
+    print("  stale_selectors -> edit ONLY the selectors in src/lib/config.ts (data).")
+    print("  parser_bug      -> edit parser.ts/engine.ts, then npm run compile && npm run build.")
+    print("  blocked         -> do not touch the code, change the humanization settings.")
+    print("  clean           -> probably a feature request; work from the task text.")
 
 
 def summarize_log(path):
-    """Прочитать лог расширения и показать, что чинить."""
+    """Read the extension log and show what to fix."""
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
     log = data.get("log", data) if isinstance(data, dict) else data
@@ -320,41 +321,41 @@ def summarize_log(path):
     levels = Counter(e.get("level") for e in log)
     by_where = Counter(e.get("where") for e in log if e.get("level") in ("error", "warn"))
 
-    print(f"=== ЛОГ РАСШИРЕНИЯ: {path} ===")
+    print(f"=== EXTENSION LOG: {path} ===")
     if meta:
-        print(f"Экспортирован: {meta.get('exportedAt')}, записей: {meta.get('entries')}")
+        print(f"Exported: {meta.get('exportedAt')}, entries: {meta.get('entries')}")
         sel = meta.get("currentConfigSelectors")
         if sel:
-            print("Селекторы на момент экспорта:")
+            print("Selectors at export time:")
             for k, v in sel.items():
                 print(f"  {k}: {v}")
-    print(f"\nПо уровням: {dict(levels)}")
-    print("\nГде возникали ошибки/предупреждения (топ):")
+    print(f"\nBy level: {dict(levels)}")
+    print("\nWhere errors/warnings occurred (top):")
     for where, n in by_where.most_common(15):
         print(f"  {where}: {n}")
 
-    print("\nПоследние 20 ошибок и предупреждений:")
+    print("\nLast 20 errors and warnings:")
     shown = [e for e in log if e.get("level") in ("error", "warn")][-20:]
     for e in shown:
         line = f"  [{e.get('level')}] {e.get('t','')[:19]} {e.get('where')}: {e.get('msg')}"
-        # подсветим полезный контекст
+        # highlight useful context
         for key in ("postSelector", "textSelector", "authorSelector", "reason", "gained", "err", "line"):
             if key in e:
                 line += f" | {key}={e[key]}"
         print(line)
 
-    # авто-подсказка
-    print("\n=== ВЕРОЯТНАЯ ПРИЧИНА ===")
+    # auto-hint
+    print("\n=== LIKELY CAUSE ===")
     if any("error_streak" in str(e.get("where","")) or "серия ошибок" in (e.get("msg","")) for e in log):
-        print("  ⚠ Сбор остановлен из-за серии ошибок подряд. Смотрите ошибки выше — что-то системно сломано (вероятно, изменилась структура сайта).")
+        print("  ⚠ Collection stopped due to a streak of consecutive errors. See the errors above — something is systemically broken (likely the site structure changed).")
     elif any("empty_streak" in str(e.get("msg","")) or "устарели" in (e.get("msg","")) or "без данных" in (e.get("msg","")) for e in log):
-        print("  ⚠ Похоже, селекторы устарели (посты без текста/автора). Нужно обновить postSelector/textSelector/authorSelector.")
+        print("  ⚠ Selectors look stale (posts without text/author). Update postSelector/textSelector/authorSelector.")
     elif levels.get("error", 0) == 0 and levels.get("warn", 0) == 0:
-        print("  ✓ Ошибок и предупреждений нет — программа отработала чисто.")
+        print("  ✓ No errors or warnings — the program ran cleanly.")
     elif any(e.get("where","").endswith("blocked") or "блокировк" in e.get("msg","") for e in log):
-        print("  ⚠ Был сигнал блокировки/капчи — увеличьте задержки (пресет 'Параноик'), реже запускайте.")
+        print("  ⚠ There was a block/captcha signal — increase delays (the 'Paranoid' preset), run less often.")
     else:
-        print("  Смотрите топ ошибок выше; пришлите этот файл для обновления программы.")
+        print("  See the top errors above; send this file in to update the program.")
 
 
 def main():
@@ -364,32 +365,32 @@ def main():
     ap.add_argument("--out", default="advice.json")
     ap.add_argument("--format", choices=["json","csv"], default="json")
     ap.add_argument("--min-score", type=int, default=2)
-    ap.add_argument("--authors", default=None, help="путь для выгрузки сводки по авторам (JSON)")
-    ap.add_argument("--log", default=None, help="прочитать лог-файл расширения и показать сводку ошибок")
-    ap.add_argument("--pack", default=None, help="прочитать repair-pack/v1 (лог + структура) и выдать диагноз")
+    ap.add_argument("--authors", default=None, help="path to export the author summary (JSON)")
+    ap.add_argument("--log", default=None, help="read an extension log file and show an error summary")
+    ap.add_argument("--pack", default=None, help="read a repair-pack/v1 (log + structure) and emit a diagnosis")
     args = ap.parse_args()
 
-    # режим пакета починки: python analyzer.py --pack repair_pack_*.json
+    # repair-pack mode: python analyzer.py --pack repair_pack_*.json
     if args.pack:
         summarize_pack(args.pack)
         return
-    # режим разбора лога: python analyzer.py --log extractor_log_123.json
+    # log-parsing mode: python analyzer.py --log extractor_log_123.json
     if args.log:
         summarize_log(args.log)
         return
 
     if not args.inputs:
-        print("Укажите входные файлы сбора или --log <файл лога>.")
+        print("Specify input collection files or --log <log file>.")
         return
 
     paths = []
     for pat in args.inputs: paths.extend(glob.glob(pat))
-    if not paths: print("Файлы не найдены."); return
+    if not paths: print("No files found."); return
 
     posts = load_all(paths)
     since_ts = datetime.fromisoformat(args.since).timestamp()*1000 if args.since else None
 
-    rows = []   # плоские записи: одна строка = один совет/упоминание
+    rows = []   # flat records: one row = one piece of advice/mention
     for p in posts:
         if since_ts and p.get("ts") and p["ts"] < since_ts:
             continue
@@ -419,7 +420,7 @@ def main():
 
     rows.sort(key=lambda r: -r["score"])
 
-    # авторские агрегаты (метрики доверия) — добавим частоту появления в каждую строку
+    # author aggregates (trust metrics) — add appearance frequency to each row
     authors = aggregate_authors(posts)
     appear = {a["author"]: a["appearances"] for a in authors}
     for r in rows:
@@ -437,15 +438,15 @@ def main():
         with open(args.out, "w", encoding="utf-8") as f:
             json.dump(rows, f, ensure_ascii=False, indent=2)
 
-    # выгрузка сводки по авторам, если попросили
+    # export author summary, if requested
     if args.authors:
         with open(args.authors, "w", encoding="utf-8") as f:
             json.dump(authors, f, ensure_ascii=False, indent=2)
 
-    # АВТО-ОТЧЁТ: какие метрики доверия вообще возможны на этих данных
+    # AUTO-REPORT: which trust metrics are even possible on this data
     metrics, n_units = profile_metrics(posts)
 
-    # сводка
+    # summary
     from collections import Counter
     adv = Counter(r["advice"] for r in rows)
     tick = Counter()
@@ -454,24 +455,24 @@ def main():
             if t: tick[t]+=1
     tfsa_n = sum(1 for r in rows if r["tfsa_mentioned"])
 
-    print(f"Файлов: {len(paths)} | уникальных постов: {len(posts)} | размеченных советов/упоминаний: {len(rows)}")
-    print(f"Сохранено: {args.out} ({args.format})")
-    print(f"С упоминанием TFSA: {tfsa_n}")
-    print("Советы:", dict(adv))
-    print("Топ тикеров:", dict(tick.most_common(20)))
+    print(f"Files: {len(paths)} | unique posts: {len(posts)} | labeled advice/mentions: {len(rows)}")
+    print(f"Saved: {args.out} ({args.format})")
+    print(f"With TFSA mention: {tfsa_n}")
+    print("Advice:", dict(adv))
+    print("Top tickers:", dict(tick.most_common(20)))
     print()
-    print("=== КАКИЕ МЕТРИКИ ДОВЕРИЯ ВОЗМОЖНЫ НА ЭТИХ ДАННЫХ ===")
+    print("=== WHICH TRUST METRICS ARE POSSIBLE ON THIS DATA ===")
     for field, info in metrics.items():
         mark = "✓" if info["usable"] else "✗"
-        print(f"  {mark} {info['metric']:55} (поле {field}, заполнено {int(info['fill_rate']*100)}%)")
+        print(f"  {mark} {info['metric']:55} (field {field}, {int(info['fill_rate']*100)}% filled)")
     print()
-    print(f"=== ТОП-10 АВТОРОВ ПО АКТИВНОСТИ (тем, кому верить больше) ===")
+    print(f"=== TOP 10 AUTHORS BY ACTIVITY (the ones to trust more) ===")
     for a in authors[:10]:
         badges = ("+" + ",".join(a["badges"])) if a["badges"] else ""
-        react = f", ср.реакций {a['avg_reactions']}" if a["avg_reactions"] is not None else ""
-        print(f"  {a['author']}: появлений {a['appearances']} (постов {a['posts']}, комм {a['comments']}){react} {badges}")
+        react = f", avg reactions {a['avg_reactions']}" if a["avg_reactions"] is not None else ""
+        print(f"  {a['author']}: appearances {a['appearances']} (posts {a['posts']}, comments {a['comments']}){react} {badges}")
     if args.authors:
-        print(f"\nПолная сводка по авторам: {args.authors}")
+        print(f"\nFull author summary: {args.authors}")
 
 
 if __name__ == "__main__":

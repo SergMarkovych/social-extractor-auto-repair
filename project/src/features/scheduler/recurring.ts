@@ -110,7 +110,7 @@ export async function reconcileSchedules(): Promise<void> {
       chrome.alarms.create(alarmName, { when: next });
       prof.schedule = { ...s, nextRunAt: next };
       mutated = true;
-      await bgLog("info", "reconcile", `Запланирован запуск: ${new Date(next).toLocaleString()}`, key);
+      await bgLog("info", "reconcile", `Scheduled run: ${new Date(next).toLocaleString()}`, key);
     } else if (s.nextRunAt !== live.scheduledTime) {
       prof.schedule = { ...s, nextRunAt: live.scheduledTime };
       mutated = true;
@@ -155,7 +155,7 @@ async function triggerProfile(prof: Profile): Promise<boolean> {
   if (tabId == null) {
     const url = prof.homeUrl || (match ? `https://${match}` : "");
     if (!url) {
-      await bgLog("warn", "trigger", "Нет URL для открытия — пропуск", prof.key);
+      await bgLog("warn", "trigger", "No URL to open — skipping", prof.key);
       return false;
     }
     const tab = await chrome.tabs.create({ url, active: false });
@@ -192,7 +192,7 @@ export async function onRecurringAlarm(name: string): Promise<void> {
   try {
     const ok = await triggerProfile(prof);
     await bgLog(ok ? "info" : "warn", "fire",
-      ok ? "Плановый запуск профиля" : "Плановый запуск не удался", key);
+      ok ? "Scheduled profile run" : "Scheduled run failed", key);
   } catch (e) {
     await bgLog("error", "fire", (e as Error)?.message || String(e), key);
   }

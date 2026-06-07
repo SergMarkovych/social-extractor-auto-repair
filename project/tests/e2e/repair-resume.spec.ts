@@ -40,10 +40,10 @@ let extensionId = "";
 
 // log.ready in both shipped locales — the static #repairStatus baseline before
 // any resume re-check rewrites it. The resume path is "fired" once the live
-// status text differs from this in either locale (working step, verdict, or
-// agent-no-response — all are valid proof the immediate re-check ran). This
-// stays agnostic to whether a local repair-agent happens to be listening.
-const REPAIR_BASELINE = ["Ready for a task.", "Готов принять задачу."];
+// status text differs from this (working step, verdict, or agent-no-response —
+// all are valid proof the immediate re-check ran). This stays agnostic to
+// whether a local repair-agent happens to be listening.
+const REPAIR_BASELINE = ["Ready for a task."];
 
 function isResumedText(txt: string): boolean {
   const t = txt.trim();

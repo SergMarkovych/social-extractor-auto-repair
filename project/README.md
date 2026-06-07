@@ -4,216 +4,216 @@
 ![WXT](https://img.shields.io/badge/built%20with-WXT-67D55E)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 
-Локальное Chrome-расширение (Manifest V3) + Python-анализатор для **личного**
-сбора и анализа постов/комментариев из лент соцсетей. Приоритет №1 — не
-заблокировать аккаунт. Полная спецификация продукта — `docs/SPEC.md`.
+A local Chrome extension (Manifest V3) + a Python analyzer for **personal**
+collection and analysis of posts/comments from social network feeds. Priority #1 — don't
+get the account blocked. The full product specification — `docs/SPEC.md`.
 
-> ⚠️ Автоматический сбор противоречит ToS большинства площадок. Только для
-> личного анализа, с безопасными настройками, под присмотром.
+> ⚠️ Automated collection violates the ToS of most platforms. For
+> personal analysis only, with safe settings, under supervision.
 
-Это переработанная версия прототипа 0.4: тот же продукт и поведение, но
-приведённый к индустриальным стандартам (TypeScript, WXT, типизированная шина
-сообщений, типизированное хранилище с миграциями, разделение слоёв,
-least-privilege разрешения). Форматы экспортируемых данных сохранены 1:1, так
-что `analyzer.py` работает без изменений.
+This is a reworked version of prototype 0.4: the same product and behavior, but
+brought up to industry standards (TypeScript, WXT, a typed message
+bus, typed storage with migrations, layer separation,
+least-privilege permissions). The exported data formats are preserved 1:1, so
+that `analyzer.py` works without changes.
 
-## Стек
+## Stack
 
-- **WXT** — генерирует MV3-манифест, HMR, кросс-браузерная сборка из одного кода.
-- **TypeScript (strict)** — типобезопасность межконтекстных сообщений.
-- **Vanilla TS в popup** — UI это вкладки с простыми контролами; React не нужен,
-  важнее минимальный бандл и быстрый старт.
+- **WXT** — generates the MV3 manifest, HMR, cross-browser build from a single codebase.
+- **TypeScript (strict)** — type safety for cross-context messages.
+- **Vanilla TS in the popup** — the UI is tabs with simple controls; React isn't needed,
+  a minimal bundle and fast startup matter more.
 
-## Структура
+## Structure
 
 ```
 src/
-  lib/                 # общий, не зависящий от контекста код
-    types.ts           # доменные типы (Profile, PostRecord, Log, …)
-    messaging.ts       # ТИПИЗИРОВАННАЯ шина сообщений (discriminated union) + валидация
-    storage.ts         # типизированный repository chrome.storage + schemaVersion + migrate()
-    config.ts          # дефолты, пресеты «человечности», фабрика профилей (как данные)
-    util.ts            # чистые хелперы + storage-логгер
-    popup-data.ts      # тексты подсказок и риск-ноты по площадкам (как данные)
-    system.ts          # сбор системных метрик для админ-вкладки System
+  lib/                 # shared, context-independent code
+    types.ts           # domain types (Profile, PostRecord, Log, …)
+    messaging.ts       # TYPED message bus (discriminated union) + validation
+    storage.ts         # typed chrome.storage repository + schemaVersion + migrate()
+    config.ts          # defaults, "humanness" presets, profile factory (as data)
+    util.ts            # pure helpers + storage logger
+    popup-data.ts      # hint texts and per-platform risk notes (as data)
+    system.ts          # collection of system metrics for the admin System tab
   features/
     collector/
-      parser.ts        # чистое чтение DOM (извлечение полей)
-      test-runner.ts   # тест-режим + карта полей (только чтение, ноль действий)
-      engine.ts        # Collector: состояние сессии, цикл скролла/раскрытия/сбора
+      parser.ts        # pure DOM reading (field extraction)
+      test-runner.ts   # test mode + field map (read-only, zero actions)
+      engine.ts        # Collector: session state, scroll/expand/collect loop
     scheduler/
-      scheduler.ts     # авто-возобновление сессий (chrome.alarms), stateless
+      scheduler.ts     # auto-resume of sessions (chrome.alarms), stateless
   entrypoints/
-    background.ts      # service worker: миграции, роутинг сообщений в scheduler
-    content.ts         # тонкий адаптер: валидирует сообщения → Collector/test-runner
+    background.ts      # service worker: migrations, routing messages to the scheduler
+    content.ts         # thin adapter: validates messages → Collector/test-runner
     popup/             # UI (index.html + main.ts)
   public/
-    _locales/{en,ru}/  # i18n-каркас с первого дня
-    icon/              # иконки 16/32/48/128 (PNG, готовы)
-analyzer/analyzer.py   # офлайн-анализатор (+ режим --pack: диагноз пакета починки)
+    _locales/en/       # i18n scaffold (English-only)
+    icon/              # icons 16/32/48/128 (PNG, ready)
+analyzer/analyzer.py   # offline analyzer (+ --pack mode: diagnosis of a repair pack)
 scripts/
-  repair-agent.mjs     # локальный агент: мост расширение↔Claude Code (localhost:7345)
-  smoke-check.mjs      # гейт: compile + build + проверка селекторов перед «готово»
-CLAUDE.md              # инструкция для Claude Code (как чинить/добавлять фичи)
-install-agent.ps1      # автозапуск агента при входе в Windows (ставится один раз)
-incoming/              # сюда агент кладёт задачи (job.json) и вердикты
-design/                # исходные SVG иконок (для правок; в сборку не идут)
-docs/SPEC.md           # спецификация продукта
+  repair-agent.mjs     # local agent: bridge extension↔Claude Code (localhost:7345)
+  smoke-check.mjs      # gate: compile + build + selector check before "done"
+CLAUDE.md              # instructions for Claude Code (how to fix/add features)
+install-agent.ps1      # auto-start the agent on Windows login (set up once)
+incoming/              # the agent drops tasks (job.json) and verdicts here
+design/                # source SVGs of the icons (for edits; not included in the build)
+docs/SPEC.md           # product specification
 ```
 
-Правило: бизнес-логика живёт в `lib/` и `features/`, никогда — в DOM/UI слое.
+Rule: business logic lives in `lib/` and `features/`, never in the DOM/UI layer.
 
-## Сборка
+## Build
 
 ```bash
-npm install          # ставит WXT + TS, запускает wxt prepare
-npm run compile      # tsc --noEmit (проверка типов)
-npm run build        # прод-сборка → .output/chrome-mv3/
-npm run dev          # дев-режим с HMR
-npm run zip          # zip для Web Store
+npm install          # installs WXT + TS, runs wxt prepare
+npm run compile      # tsc --noEmit (type checking)
+npm run build        # prod build → .output/chrome-mv3/
+npm run dev          # dev mode with HMR
+npm run zip          # zip for the Web Store
 ```
 
-Загрузка распакованного: `chrome://extensions` → «Режим разработчика» →
-«Загрузить распакованное» → выберите `.output/chrome-mv3/`.
+Loading the unpacked extension: `chrome://extensions` → "Developer mode" →
+"Load unpacked" → select `.output/chrome-mv3/`.
 
-## Расписание авто-запуска (по профилю)
+## Auto-start schedule (per profile)
 
-На вкладке **Профиль** у каждого профиля есть блок «Расписание авто-запуска».
-По умолчанию **выключено для всех**. Включив, можно задать:
-- режим «каждые N часов» (например, новости каждые 4 часа) ИЛИ «ежедневно в HH:MM»;
-- ограничение по дням недели (не выбрано = каждый день).
+On the **Profile** tab, every profile has an "Auto-start schedule" block.
+By default it's **disabled for all**. Once enabled, you can set:
+- "every N hours" mode (e.g., news every 4 hours) OR "daily at HH:MM";
+- a restriction by days of the week (nothing selected = every day).
 
-По графику расширение само находит/открывает вкладку сайта и запускает сбор.
-Это **не** ускорение — используются те же человеческие паузы, дневной лимит
-сессий и автостопы по блокировке/пустым/ошибкам, что и при ручном «Старт АВТО»;
-расписание лишь убирает ручной клик. Реализация: один `chrome.alarms` на
-профиль (`background` → `features/scheduler/recurring.ts`), время следующего
-запуска показывается под кнопкой «Сохранить расписание».
+On schedule, the extension finds/opens the site tab itself and starts collection.
+This is **not** an acceleration — it uses the same human pauses, the daily limit on
+sessions, and the auto-stops on block/empty/errors as the manual "Start AUTO";
+the schedule merely removes the manual click. Implementation: one `chrome.alarms` per
+profile (`background` → `features/scheduler/recurring.ts`); the time of the next
+run is shown under the "Save schedule" button.
 
-## Вкладки попапа
+## Popup tabs
 
-Профиль · Настройки · Тест · Сбор · **Починка** · Debug · Админ. Селектор профиля
-вверху общий для всех вкладок — определяет активный сайт. Вкладка **Починка**
-(бывшая «Лог») — поле задачи + приложение файлов + кнопка «Отправить на починку»
-(см. раздел «Авто-починка через Claude»); ручной лог и пакет — в под-секции
-«Расширенное».
+Profile · Settings · Test · Collect · **Repair** · Debug · Admin. The profile selector
+at the top is shared across all tabs — it determines the active site. The **Repair** tab
+(formerly "Log") — a task field + file attachment + a "Send for repair" button
+(see the "Auto-repair via Claude" section); the manual log and pack are in the
+"Advanced" sub-section.
 
-Вкладка **Админ** разбита на две под-вкладки:
-- **Profiles** — список профилей со статистикой (постов в буфере, статус теста,
-  лог) и действиями (сделать активным, экспорт, очистить буфер, удалить).
-- **System** — диагностика: версия расширения и версия схемы данных
-  (сохранённая / текущая), использование хранилища (`getBytesInUse` + бар),
-  агрегаты по данным (профили, посты, записи логов, ошибки/предупреждения),
-  состояние планировщика авто-режима и окружение (браузер, платформа, язык,
-  сеть). Кнопка «Обновить метрики» пересобирает снимок.
+The **Admin** tab is split into two sub-tabs:
+- **Profiles** — a list of profiles with statistics (posts in the buffer, test status,
+  log) and actions (make active, export, clear buffer, delete).
+- **System** — diagnostics: extension version and data schema version
+  (saved / current), storage usage (`getBytesInUse` + a bar),
+  data aggregates (profiles, posts, log entries, errors/warnings),
+  the auto-mode scheduler's state, and the environment (browser, platform, language,
+  network). The "Refresh metrics" button rebuilds the snapshot.
 
-## Что изменилось при рефакторе
+## What changed in the refactor
 
-**Безопасность / разрешения (least-privilege):**
-- `host_permissions` сужены с `http://*/*`, `https://*/*` до Facebook; остальные
-  сайты — через `optional_host_permissions` по запросу, а не при установке.
-- Убраны неиспользуемые разрешения `downloads` и `scripting`.
-- Заявленные разрешения теперь точно соответствуют вызываемым `chrome.*` API.
-- Устранён XSS-вектор: всё рендерится через `textContent`/DOM, нигде нет
-  `innerHTML` с пользовательскими данными.
-- Сообщения от content-script валидируются по отправителю и типу.
+**Security / permissions (least-privilege):**
+- `host_permissions` narrowed from `http://*/*`, `https://*/*` down to Facebook; other
+  sites — via `optional_host_permissions` on request, not at install time.
+- Removed the unused `downloads` and `scripting` permissions.
+- The declared permissions now exactly match the `chrome.*` APIs that are called.
+- Eliminated an XSS vector: everything is rendered via `textContent`/DOM, nowhere is there
+  `innerHTML` with user data.
+- Messages from the content script are validated by sender and type.
 
-**Архитектура / поддерживаемость:**
-- TypeScript strict вместо нетипизированного JS.
-- Одна типизированная шина сообщений (discriminated union) вместо ~20 строковых
-  литералов `msg.type`, разбросанных по 4 файлам.
-- Типизированный repository для `chrome.storage` вместо 19 прямых вызовов.
-- `schemaVersion` + `migrate()` с первого дня (защита от поломок при апдейтах).
-- Разделение слоёв: парсинг (чистое чтение) / тест / движок / планировщик / UI.
-- i18n-каркас (`_locales/`).
+**Architecture / maintainability:**
+- TypeScript strict instead of untyped JS.
+- A single typed message bus (discriminated union) instead of ~20 string
+  `msg.type` literals scattered across 4 files.
+- A typed repository for `chrome.storage` instead of 19 direct calls.
+- `schemaVersion` + `migrate()` from day one (protection against breakage on updates).
+- Layer separation: parsing (pure reading) / test / engine / scheduler / UI.
+- i18n scaffold (`_locales/`).
 
-**Новое в UI:**
-- Иконки расширения (16/32/48/128).
-- Админ-вкладка разделена на под-вкладки **Profiles** и **System** (метрики).
+**New in the UI:**
+- Extension icons (16/32/48/128).
+- The Admin tab is split into the **Profiles** and **System** (metrics) sub-tabs.
 
-## Анализатор
+## Analyzer
 
 ```bash
 python3 analyzer/analyzer.py extract_*.json --since 2024-01-01 --format csv --out advice.csv --authors authors.json
-python3 analyzer/analyzer.py --log extractor_log_*.json      # разбор лога
-python3 analyzer/analyzer.py --pack repair_pack_*.json        # диагноз пакета починки (лог + структура)
+python3 analyzer/analyzer.py --log extractor_log_*.json      # log parsing
+python3 analyzer/analyzer.py --pack repair_pack_*.json        # diagnosis of a repair pack (log + structure)
 ```
 
-## Авто-починка через Claude (главное новшество)
+## Auto-repair via Claude (the main innovation)
 
-Когда FB меняет вёрстку (ломаются селекторы) или нужна новая фича, не надо лезть
-в код руками. В расширении есть вкладка **Починка**: опиши задачу словами,
-по желанию приложи файлы, нажми **«🚀 Отправить на починку»** — Claude Code сам
-поставит диагноз, починит, пересоберёт и вернёт статус прямо в попап.
+When FB changes its layout (selectors break) or a new feature is needed, there's no need
+to dig into the code by hand. The extension has a **Repair** tab: describe the task in words,
+optionally attach files, click **"🚀 Send for repair"** — Claude Code itself will
+diagnose, fix, rebuild, and return the status right into the popup.
 
-### Как это устроено
-Браузерное расширение не может запускать программы на ПК (песочница). Поэтому
-между расширением и Claude Code стоит локальный агент `scripts/repair-agent.mjs`
-(Node.js), слушающий `http://localhost:7345`:
+### How it works
+A browser extension can't run programs on the PC (sandbox). That's why
+between the extension and Claude Code there's a local agent `scripts/repair-agent.mjs`
+(Node.js), listening on `http://localhost:7345`:
 
 ```
-Расширение (кнопка) ──POST /repair──► repair-agent.mjs ──► claude -p (Claude Code)
-       ▲                                    │                       │ читает CLAUDE.md,
-       │                                    │                       │ чинит, гейт smoke-check
+Extension (button) ──POST /repair──► repair-agent.mjs ──► claude -p (Claude Code)
+       ▲                                    │                       │ reads CLAUDE.md,
+       │                                    │                       │ fixes, smoke-check gate
        └──────GET /status───────────────────┘ ◄─────── verdict.txt ◄─┘
 ```
-Это обычный localhost-HTTP — **без** Native Messaging, реестра и привязки к ID.
-`CLAUDE.md` в корне проекта — инструкция, по которой Claude Code чинит:
-диагноз через `analyzer.py --pack` → правка селекторов в `config.ts` (данные)
-или кода (`parser.ts`/`engine.ts`) → обязательный гейт `scripts/smoke-check.mjs`
-→ вердикт. Приватность: в агент уходит только техническая структура страницы и
-лог — без текстов постов и имён.
+This is plain localhost HTTP — **without** Native Messaging, the registry, or binding to an ID.
+`CLAUDE.md` in the project root is the instruction Claude Code follows to fix:
+diagnosis via `analyzer.py --pack` → editing selectors in `config.ts` (data)
+or code (`parser.ts`/`engine.ts`) → the mandatory `scripts/smoke-check.mjs` gate
+→ verdict. Privacy: only the technical structure of the page and the
+log go to the agent — without post texts and names.
 
-### Установка авто-починки (один раз)
+### Installing auto-repair (one time)
 ```powershell
-# 1. зависимости расширения
+# 1. extension dependencies
 cd D:\git\<repo>\project
 npm install
 
-# 2. агент на автозапуск при входе в Windows (поставит и предложит запустить сразу)
+# 2. the agent to auto-start on Windows login (sets it up and offers to launch right away)
 powershell -ExecutionPolicy Bypass -File install-agent.ps1
 ```
-Требуется установленный **Claude Code** (команда `claude` в PATH) и **Node.js**.
-После установки перезагрузи расширение в `chrome://extensions`, чтобы оно
-подхватило разрешение `http://localhost:7345/*`.
+Requires an installed **Claude Code** (the `claude` command in PATH) and **Node.js**.
+After installation, reload the extension in `chrome://extensions` so that it
+picks up the `http://localhost:7345/*` permission.
 
-### Использование (каждый раз)
-1. В попапе → вкладка **Починка**.
-2. Опиши задачу: «не собирается текст постов» или «добавь сбор репостов».
-   Для поломок селекторов держи открытой вкладку FB — тогда приложится
-   обезличенная структура страницы и починка будет точной.
-3. По желанию **📎 Приложить файлы**.
-4. **🚀 Отправить на починку**. Строка статуса покажет ход: «Чиню…» →
-   «✅ Готово, перезагрузи расширение» (или «⚠️ это блокировка, код не трогал»).
-5. Если меняли селекторы/код — перезагрузи расширение в `chrome://extensions`
-   и обнови вкладку сайта. Прогони вкладку **Тест** перед реальным сбором.
+### Usage (each time)
+1. In the popup → the **Repair** tab.
+2. Describe the task: "post text isn't being collected" or "add reshare collection".
+   For broken selectors, keep the FB tab open — then an
+   anonymized page structure will be attached and the repair will be precise.
+3. Optionally **📎 Attach files**.
+4. **🚀 Send for repair**. The status line will show progress: "Fixing…" →
+   "✅ Done, reload the extension" (or "⚠️ this is a block, didn't touch the code").
+5. If selectors/code were changed — reload the extension in `chrome://extensions`
+   and refresh the site tab. Run the **Test** tab before real collection.
 
-### Ручной режим (без агента, запасной путь)
-Вкладка Починка → «Расширенное» → **«🛠 Сохранить пакет для починки»** скачивает
-`repair_pack_*.json`. Положи его в `incoming/` и в PowerShell:
+### Manual mode (without the agent, a fallback path)
+The Repair tab → "Advanced" → **"🛠 Save a repair pack"** downloads
+`repair_pack_*.json`. Put it in `incoming/` and in PowerShell:
 ```powershell
 cd D:\git\<repo>\project
-claude "почини по пакету в incoming/"
+claude "fix using the pack in incoming/"
 ```
 
-### Диагностика агента
+### Agent diagnostics
 ```powershell
-node scripts\repair-agent.mjs          # запустить вручную, смотреть лог в окне
-curl http://localhost:7345/ping        # проверить, что отвечает
+node scripts\repair-agent.mjs          # run manually, watch the log in the window
+curl http://localhost:7345/ping        # check that it responds
 ```
-Статус «агент не отвечает» в попапе = агент не запущен (проверь автозапуск/Node).
+The "agent not responding" status in the popup = the agent isn't running (check auto-start/Node).
 
 
-## Иконки
+## Icons
 
-Готовы в `src/public/icon/` (16/32/48/128 PNG). Концепт — строки ленты с
-mint-«узлом сбора» на подсвеченной строке; крупные размеры детальные, мелкие
-(16/32) — упрощённый вариант для читаемости в тулбаре. Исходные SVG — в
-`design/` (правьте их и перегенерируйте PNG через cairosvg).
+Ready in `src/public/icon/` (16/32/48/128 PNG). The concept — feed rows with
+a mint "collection node" on a highlighted row; the large sizes are detailed, the small ones
+(16/32) — a simplified variant for readability in the toolbar. The source SVGs — in
+`design/` (edit them and regenerate the PNGs via cairosvg).
 
-## Дальнейшие шаги (Phase 4–5, не входят в этот рефактор)
+## Next steps (Phase 4–5, not part of this refactor)
 
-- Тесты (unit на `lib/`, e2e на сборе) — см. фазу testing-hardening скилла.
-- Перед публикацией — staged rollout в Web Store (хотя сбор лент с FB почти
-  наверняка не пройдёт ревью Web Store; инструмент рассчитан на локальную
-  установку через «Загрузить распакованное»).
+- Tests (unit on `lib/`, e2e on collection) — see the testing-hardening phase of the skill.
+- Before publishing — a staged rollout to the Web Store (although collecting feeds from FB almost
+  certainly won't pass Web Store review; the tool is intended for local
+  installation via "Load unpacked").
