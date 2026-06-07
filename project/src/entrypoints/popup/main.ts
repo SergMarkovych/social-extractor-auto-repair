@@ -42,6 +42,7 @@ import { collectSystemMetrics, fmtBytes, type SystemMetrics } from "../../lib/sy
 import { t, type Language } from "../../lib/i18n";
 import { renderDebugLines } from "../../lib/debug-view";
 import { bufferStats } from "../../lib/buffer-stats";
+import { searchPosts } from "../../lib/search-posts";
 
 let lang: Language = "en";
 
@@ -717,6 +718,38 @@ function renderSuggestion(s: SelectorSuggestion | null): void {
   );
 }
 
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+async function runBufferSearch(): Promise<void> {
+  const input = $<HTMLInputElement>("bufferSearch");
+  const out = $("bufferSearchResult");
+  if (!input || !out) return;
+  out.replaceChildren();
+  if (!input.value.trim()) return;
+  const posts = await loadBuffer(state.activeProfile);
+  const res = searchPosts(posts, input.value);
+  const head = document.createElement("div");
+  head.className = "small";
+  head.textContent = t("admin.searchCount", lang, { count: String(res.count) });
+  out.appendChild(head);
+  for (const m of res.matches) {
+    const row = document.createElement("div");
+    row.style.cssText = "padding:3px 0; border-bottom:1px solid #f0f0f0;";
+    const who = document.createElement("strong");
+    who.textContent = `${m.author}: `;
+    row.appendChild(who);
+    row.appendChild(document.createTextNode(m.snippet)); // textContent — never innerHTML
+    if (m.permalink) {
+      const a = document.createElement("a");
+      a.href = m.permalink;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = " ↗";
+      row.appendChild(a);
+    }
+    out.appendChild(row);
+  }
+}
+
 async function renderAdmin(): Promise<void> {
   const list = $("adminList");
   const summary = $("adminSummary");
@@ -1109,6 +1142,11 @@ function bind(): void {
   ["minStep", "maxStep", "sessionLimitMin", "pauseMinMin", "pauseMaxMin", "maxSessionsPerDay"].forEach(
     (id) => $(id)?.addEventListener("input", updateRiskWarning),
   );
+
+  $("bufferSearch")?.addEventListener("input", () => {
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => void runBufferSearch(), 250);
+  });
 
   $("newProfile")?.addEventListener("click", async () => {
     const suggested = (currentHost || "site").replace(/[^\w.-]/g, "_") + "_" + Date.now().toString(36).slice(-3);

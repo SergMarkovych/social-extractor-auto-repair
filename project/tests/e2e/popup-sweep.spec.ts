@@ -61,7 +61,7 @@ const INVENTORY: Record<string, string[]> = {
     "getLog", "clearLog", "repairPack",
   ],
   debug: ["debugBody"],
-  admin: ["adminSummary", "adminList", "systemPanel"],
+  admin: ["adminSummary", "bufferSearch", "bufferSearchResult", "adminList", "systemPanel"],
   global: ["status", "onboard"],
 };
 
