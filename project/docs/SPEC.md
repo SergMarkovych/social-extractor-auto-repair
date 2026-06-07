@@ -19,6 +19,16 @@
 > **ℹ️ Update v1.2:** a per-profile auto-run schedule was added (every
 > N hours or daily at a set time, disabled by default). Description —
 > **section 11**.
+>
+> **ℹ️ Update v1.3:** a batch of usability + reliability work — **offline export**
+> straight from `chrome.storage` with no open tab (AB#331); **selector auto-suggest**
+> for new/broken sites, including div-soup sites and a live extraction preview
+> (AB#333/334/349); a **persistent side-panel monitor** with Stop + Export controls
+> (AB#338/351); the **"Open→test→start" flow moved into the background** so it survives
+> the popup closing (AB#353); and the UI + developer surface made **English-only**
+> (AB#339/345/350). Engine-safety behaviors (cutoff, empty/error streaks, scheduler
+> reschedule + per-day cap) and the live collection pipeline gained deterministic +
+> live e2e coverage (AB#284/285).
 
 ---
 
@@ -215,19 +225,26 @@ the vocabulary of a specific group. This is signal extraction, NOT financial adv
   reads the buffer directly from `chrome.storage` and downloads the file from the popup (shared
   `buildExtract` → `generic-extract/v1`). Live export on the "Collect" tab still
   goes through the content script (there it needs the current session's buffer in memory).
-- **The "Open→test→start" flow lives only while the popup is open** (a Chrome popup limitation).
-  Moving it into background would make it resilient to closing.
-- ✅ **Auto-suggestion of selectors** (AB#333) — a "Suggest selectors" button on the
-  "Test" tab scans the page (a read-only heuristic in `features/collector/suggest.ts`):
-  it finds the repeating post container and the best author/text/time/permalink selectors
-  by fill-rate, shows candidates, and on "Apply" fills in the settings (the user
-  checks them + Test before saving). Closes out manual selection via DevTools.
+- ✅ **The "Open→test→start" flow now runs in the background** (AB#353) — navigate →
+  wait-for-content-script → test → start moved into the service worker via
+  `OPEN_AND_START`; the popup keeps the risk-confirm then hands off and may close.
+  A failed pre-start test surfaces via a notification; the engine starts regardless
+  of whether the popup is still open.
+- ✅ **Auto-suggestion of selectors** (AB#333/334/349) — a "Suggest selectors" button on
+  the "Test" tab scans the page (a read-only heuristic in `features/collector/suggest.ts`):
+  it finds the repeating post container — semantic *and* obfuscated div-soup sites
+  (AB#334) — and the best author/text/time/permalink selectors by fill-rate, shows a
+  live **preview** of what they actually extract from the first post (AB#349), and on
+  "Apply" fills in the settings (the user checks them + Test before saving). Closes out
+  manual selection via DevTools.
 - ✅ **Auto-repair via Claude** — added (see section 10). Closes out the manual
   cycle "caught a breakage → DevTools → edit the profile": a button in the extension →
   a local agent → Claude Code fixes and rebuilds → status in the popup.
 - **Native tooltips with a ~1s delay** — could be replaced with custom ones if desired.
 - ✅ **Extension icon** — added (16/32/48/128, see section 9).
-- A possible **side-panel** for a continuous debug stream (right now the panel lives only while the popup is open).
+- ✅ **Side-panel monitor** (AB#338/351) — a persistent `chrome.sidePanel` that polls the
+  active tab's live state and survives the popup closing, with **Stop + Export** controls
+  so a long collection can be controlled without reopening the popup.
 - Hard physical isolation of profiles (right now it's logical, via namespace) — if needed.
 
 ---
