@@ -19,8 +19,16 @@ Run:
   python analyzer.py extract_*.json --format csv --out advice.csv
 """
 
-import argparse, glob, json, re, csv
+import argparse, glob, json, re, csv, sys
 from datetime import datetime
+
+# Windows consoles default stdout to cp1252, which cannot encode the report's
+# check-mark glyphs (✓/✗) and would crash mid-output. Force UTF-8 so the
+# analyzer runs the same everywhere.
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
 
 # --- tickers ---
 TICKER_RE = re.compile(r"(?:\$[A-Z]{1,5}\b)|(?<![A-Za-z])[A-Z]{2,5}(?![A-Za-z])")
