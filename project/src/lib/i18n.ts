@@ -342,6 +342,8 @@ export const MESSAGES: Record<Language, Record<string, string>> = {
     "admin.makeActive": "Make active",
     "admin.export": "Export",
     "admin.exportCsv": "Export CSV",
+    "admin.stats": "Stats",
+    "admin.statsSummary": "Stats — ${label}\nposts: ${total} | authors: ${authors} | comments: ${comments}\ndate range: ${from} → ${to}\nfill: text ${text}%, permalink ${perma}%\ntop authors: ${top}",
     "admin.clearBuffer": "Clear buffer",
     "admin.deleteProfile": "Delete profile",
     "admin.exportEmpty": "Nothing to export — the buffer is empty.",

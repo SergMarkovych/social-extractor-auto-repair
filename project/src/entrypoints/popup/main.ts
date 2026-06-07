@@ -41,6 +41,7 @@ import { HELP, RISK_NOTE, platformForHost } from "../../lib/popup-data";
 import { collectSystemMetrics, fmtBytes, type SystemMetrics } from "../../lib/system";
 import { t, type Language } from "../../lib/i18n";
 import { renderDebugLines } from "../../lib/debug-view";
+import { bufferStats } from "../../lib/buffer-stats";
 
 let lang: Language = "en";
 
@@ -808,6 +809,28 @@ async function renderAdmin(): Promise<void> {
       }
       downloadText(buildCsv(posts), `extract_${sanitize(key)}_${Date.now()}.csv`, "text/csv");
       setStatus(t("status.exported", lang, { count: String(posts.length) }));
+    }));
+    acts.appendChild(mkBtn(t("admin.stats", lang), async () => {
+      const posts = await loadBuffer(key);
+      if (!posts.length) {
+        setStatus(t("admin.exportEmpty", lang));
+        return;
+      }
+      const st = bufferStats(posts);
+      const fmtDate = (ms: number | null) => (ms == null ? "?" : new Date(ms).toISOString().slice(0, 10));
+      const pct = (n: number) => (st.total ? Math.round((n / st.total) * 100) : 0);
+      const top = st.topAuthors.map((x) => `${x.author} (${x.count})`).join(", ") || "—";
+      setStatus(t("admin.statsSummary", lang, {
+        label: p.label || key,
+        total: String(st.total),
+        authors: String(st.uniqueAuthors),
+        comments: String(st.totalComments),
+        from: fmtDate(st.earliest),
+        to: fmtDate(st.latest),
+        text: String(pct(st.withText)),
+        perma: String(pct(st.withPermalink)),
+        top,
+      }));
     }));
     acts.appendChild(mkBtn(t("admin.clearBuffer", lang), async () => {
       if (!confirm(t("admin.confirmClearBuffer", lang, { label: p.label || key, count: s.posts }))) return;
