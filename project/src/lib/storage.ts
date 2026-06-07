@@ -158,6 +158,26 @@ export function buildExtract(profileKey: string, posts: PostRecord[], url: strin
   };
 }
 
+/** Flat columns for the CSV export — scalar post fields, in a stable order. */
+const CSV_COLS = [
+  "id", "author", "text", "timeLabel", "ts", "permalink", "commentCount", "scrapedAt",
+] as const;
+
+/** RFC-4180 cell escaping: quote + double internal quotes when needed. */
+function csvCell(v: unknown): string {
+  const s = v == null ? "" : String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** Render the persisted buffer as a flat CSV table (header + one row per post). */
+export function buildCsv(posts: PostRecord[]): string {
+  const head = CSV_COLS.join(",");
+  const rows = posts.map((p) =>
+    CSV_COLS.map((c) => csvCell((p as unknown as Record<string, unknown>)[c])).join(","),
+  );
+  return [head, ...rows].join("\r\n");
+}
+
 // --- log (per profile, ring buffer) ----------------------------------------
 export async function appendLog(profileKey: string, entry: LogEntry): Promise<void> {
   const key = K.log(profileKey);

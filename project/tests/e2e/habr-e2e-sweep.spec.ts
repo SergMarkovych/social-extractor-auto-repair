@@ -486,6 +486,53 @@ test("AB#331 offline export: Admin export downloads from storage with no site ta
 });
 
 // ---------------------------------------------------------------------------
+// AB#371 — CSV export: Admin "Export CSV" downloads a flat, RFC-4180-escaped table.
+// ---------------------------------------------------------------------------
+test("AB#371 CSV export: Admin Export CSV downloads a flat, escaped table", async () => {
+  await resetEngineState();
+  const key = "csv";
+  await serviceWorker.evaluate(async ({ k }) => {
+    const post = (id: string, author: string, text: string) => ({
+      id, author, text, permalink: `https://example.test/${id}`, timeLabel: "1 Jan",
+      ts: 1700000000000, commentCount: 3, comments: [], scrapedAt: "2026-01-01T00:00:00.000Z", status: "complete",
+    });
+    await chrome.storage.local.set({
+      profiles: { [k]: { key: k, label: k, urlMatch: "example.test", homeUrl: "" } },
+      activeProfile: k,
+      [`extract_buffer__${k}`]: [
+        post("a1", "Alice", 'a post with a comma, and a "quote"'),
+        post("a2", "Bob", "plain post"),
+      ],
+    });
+  }, { k: key });
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`, { waitUntil: "domcontentloaded" });
+  await popup.click('.tab[data-tab="admin"]');
+  await popup.click('.subtab[data-subtab="profiles"]').catch(() => {});
+  const csvBtn = popup.locator('#adminList button', { hasText: "Export CSV" }).first();
+  await csvBtn.waitFor({ state: "visible", timeout: 8_000 });
+
+  const dl = await Promise.all([
+    popup.waitForEvent("download", { timeout: 10_000 }),
+    csvBtn.click(),
+  ]).then(([d]) => d);
+  const dest = path.join(SHOTS, "..", "offline-export.csv");
+  await dl.saveAs(dest);
+  await popup.close();
+
+  const fs = await import("node:fs");
+  const csv = fs.readFileSync(dest, "utf8");
+  const lines = csv.split("\r\n");
+  const escapedOk = csv.includes('"a post with a comma, and a ""quote"""');
+  record("#csv export (AB#371)", lines.length === 3 && escapedOk ? "PASS" : "FAIL", `lines=${lines.length} header="${lines[0]}"`);
+  expect(lines[0], "header row").toBe("id,author,text,timeLabel,ts,permalink,commentCount,scrapedAt");
+  expect(lines.length, "header + 2 data rows").toBe(3);
+  expect(escapedOk, "comma/quote field must be RFC-4180 escaped").toBe(true);
+  expect(csv, "plain row stays unquoted").toContain("a2,Bob,plain post,1 Jan,1700000000000,");
+});
+
+// ---------------------------------------------------------------------------
 // AB#333 — selector auto-suggest: heuristic proposes a post container + fields.
 // ---------------------------------------------------------------------------
 test("AB#333 auto-suggest: SUGGEST proposes a post container and field selectors", async () => {
