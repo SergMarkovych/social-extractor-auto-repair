@@ -57,6 +57,9 @@ export async function migrate(): Promise<void> {
     const profiles = (g[K.profiles] as Record<string, Profile>) || {};
     let changed = false;
     for (const key of Object.keys(profiles)) {
+      // Guard corrupt storage: a non-object entry must not crash the whole
+      // migration (and the SW cold-start that runs it).
+      if (!profiles[key] || typeof profiles[key] !== "object") continue;
       if (!profiles[key].schedule) {
         profiles[key].schedule = {
           enabled: false, mode: "interval", everyHours: 4,
