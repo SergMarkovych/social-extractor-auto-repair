@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 // ============================================================================
-// repair-agent.mjs — локальный мост между расширением и Claude Code.
+// repair-agent.mjs — local bridge between the extension and Claude Code.
 //
-// Расширение НЕ может запускать программы на ПК (песочница браузера). Этот
-// агент закрывает разрыв: он крутится в фоне, слушает localhost, принимает от
-// расширения задачу (текст + лог + структура + файлы), сам запускает Claude
-// Code по CLAUDE.md, и отдаёт статус обратно в расширение. Никакого Native
-// Messaging, реестра или привязки к ID — простой localhost HTTP.
+// The extension CANNOT launch programs on the PC (browser sandbox). This
+// agent closes the gap: it runs in the background, listens on localhost,
+// accepts a job from the extension (text + log + structure + files), runs
+// Claude Code itself per CLAUDE.md, and returns status back to the extension.
+// No Native Messaging, registry, or ID binding — just simple localhost HTTP.
 //
-// Запуск:   node repair-agent.mjs
-// Автозапуск при входе в Windows — см. install-agent.ps1.
+// Start:   node repair-agent.mjs
+// Auto-start on Windows login — see install-agent.ps1.
 //
-// Поток:
-//   POST /repair  { repair-job/v1 }      -> { jobId }   (стартует работу)
+// Flow:
+//   POST /repair  { repair-job/v1 }      -> { jobId }   (starts the work)
 //   GET  /status?job=<id>                -> { state, step, verdict }
 //   state: working | done | error
 // ============================================================================
@@ -24,7 +24,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PORT = 7345;
-// Корень проекта = папка, где лежит CLAUDE.md (на уровень выше scripts/).
+// Project root = the folder containing CLAUDE.md (one level above scripts/).
 const AGENT_DIR = dirname(fileURLToPath(import.meta.url));
 const PROJECT_DIR = join(AGENT_DIR, "..");
 const INCOMING = join(PROJECT_DIR, "incoming");
@@ -34,7 +34,7 @@ mkdirSync(DONE, { recursive: true });
 
 const jobs = new Map(); // jobId -> { state, step, verdict }
 
-// Разрешаем запросы только от расширения (chrome-extension://…) и localhost.
+// Allow requests only from the extension (chrome-extension://…) and localhost.
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
@@ -53,29 +53,29 @@ function setJob(id, patch) {
   jobs.set(id, { ...(jobs.get(id) || {}), ...patch });
 }
 
-/** Запустить Claude Code над проектом с заданием. Возвращает Promise<verdict>. */
+/** Run Claude Code over the project with a job. Returns Promise<verdict>. */
 function runClaude(jobId, jobFilePath, message) {
   return new Promise((resolve) => {
-    setJob(jobId, { state: "working", step: "Claude анализирует…" });
+    setJob(jobId, { state: "working", step: "Claude is analyzing…" });
 
-    // Инструкция Claude Code: прочитать CLAUDE.md и задачу, починить, прогнать
-    // гейт, и НАПИСАТЬ вердикт одной строкой в verdict.txt. Агент его прочтёт.
+    // Claude Code instruction: read CLAUDE.md and the job, fix it, run the
+    // gate, and WRITE the verdict as a single line to verdict.txt. The agent reads it.
     const verdictPath = join(PROJECT_DIR, "incoming", `verdict_${jobId}.txt`);
     const prompt =
-      `Прочитай CLAUDE.md. Задача пользователя из файла ${jobFilePath} ` +
-      `(repair-job/v1: поле message — это запрос пользователя, ` +
-      `плюс log и domSnapshot для диагностики, плюс приложенные files). ` +
-      `Сообщение пользователя: "${message}". ` +
-      `Действуй по CLAUDE.md: поставь диагноз, почини (селекторы в config.ts ` +
-      `или код), ОБЯЗАТЕЛЬНО прогони гейт "node scripts/smoke-check.mjs", и ` +
-      `только при зелёном гейте запиши итоговый вердикт ОДНОЙ строкой в файл ` +
-      `${verdictPath} (например: "Готово. Перезагрузи расширение и обнови ` +
-      `вкладку"). Если не вышло — запиши туда, что нужно от пользователя.`;
+      `Read CLAUDE.md. The user's job is in the file ${jobFilePath} ` +
+      `(repair-job/v1: the message field is the user's request, ` +
+      `plus log and domSnapshot for diagnostics, plus attached files). ` +
+      `User's message: "${message}". ` +
+      `Act per CLAUDE.md: diagnose, fix (selectors in config.ts ` +
+      `or code), ALWAYS run the gate "node scripts/smoke-check.mjs", and ` +
+      `only on a green gate write the final verdict as a SINGLE line to the file ` +
+      `${verdictPath} (for example: "Done. Reload the extension and refresh ` +
+      `the tab"). If it didn't work — write there what you need from the user.`;
 
-    // claude -p "<prompt>"  — неинтерактивный (print) режим Claude Code.
-    // Промпт пишем в файл и передаём через stdin, чтобы спецсимволы/скобки/
-    // кавычки не ломали shell-парсинг. --dangerously-skip-permissions, чтобы
-    // агент не ждал подтверждений в фоне.
+    // claude -p "<prompt>"  — Claude Code's non-interactive (print) mode.
+    // We write the prompt to a file and pass it via stdin so special chars/
+    // brackets/quotes don't break shell parsing. --dangerously-skip-permissions so
+    // the agent doesn't wait for confirmations in the background.
     const child = spawn(
       "claude",
       ["-p", "--dangerously-skip-permissions"],
@@ -87,7 +87,7 @@ function runClaude(jobId, jobFilePath, message) {
     let out = "";
     child.stdout.on("data", (d) => {
       out += d.toString();
-      // грубый прогресс: показываем последнюю непустую строку
+      // rough progress: show the last non-empty line
       const last = out.trim().split("\n").filter(Boolean).pop();
       if (last) setJob(jobId, { state: "working", step: last.slice(0, 80) });
     });
@@ -101,14 +101,14 @@ function runClaude(jobId, jobFilePath, message) {
       if (verdict) {
         resolve({ ok: true, verdict });
       } else {
-        // нет файла вердикта — берём хвост вывода Claude как объяснение
+        // no verdict file — take the tail of Claude's output as an explanation
         const tail = out.trim().split("\n").filter(Boolean).slice(-3).join(" ");
-        resolve({ ok: false, verdict: tail || "Claude не вернул вердикт. Проверь окно агента." });
+        resolve({ ok: false, verdict: tail || "Claude returned no verdict. Check the agent window." });
       }
     });
 
     child.on("error", (e) => {
-      resolve({ ok: false, verdict: "Не удалось запустить claude: " + e.message + ". Установлен ли Claude Code и в PATH?" });
+      resolve({ ok: false, verdict: "Failed to launch claude: " + e.message + ". Is Claude Code installed and on PATH?" });
     });
   });
 }
@@ -127,7 +127,7 @@ const server = createServer(async (req, res) => {
     }
     const jobId = "j" + Date.now().toString(36);
 
-    // Сохраняем задачу + приложенные файлы на диск, чтобы Claude мог их прочесть.
+    // Save the job + attached files to disk so Claude can read them.
     const jobDir = join(INCOMING, jobId);
     mkdirSync(jobDir, { recursive: true });
     const jobFile = join(jobDir, "job.json");
@@ -136,20 +136,20 @@ const server = createServer(async (req, res) => {
       try { writeFileSync(join(jobDir, f.name), Buffer.from(f.b64, "base64")); } catch { /* */ }
     }
 
-    setJob(jobId, { state: "working", step: "Задача принята…" });
+    setJob(jobId, { state: "working", step: "Job accepted…" });
     res.writeHead(200); res.end(JSON.stringify({ jobId }));
 
-    console.log(`\n[${new Date().toISOString()}] Новая задача ${jobId}: "${job.message || "(файлы)"}"`);
+    console.log(`\n[${new Date().toISOString()}] New job ${jobId}: "${job.message || "(files)"}"`);
     runClaude(jobId, jobFile, job.message || "").then((r) => {
       setJob(jobId, { state: r.ok ? "done" : "error", verdict: r.verdict, step: "" });
-      console.log(`[${jobId}] ${r.ok ? "ГОТОВО" : "ОШИБКА"}: ${r.verdict}`);
+      console.log(`[${jobId}] ${r.ok ? "DONE" : "ERROR"}: ${r.verdict}`);
     });
     return;
   }
 
   if (req.method === "GET" && url.pathname === "/status") {
     const id = url.searchParams.get("job");
-    const s = jobs.get(id) || { state: "error", verdict: "Задача не найдена." };
+    const s = jobs.get(id) || { state: "error", verdict: "Job not found." };
     res.writeHead(200); res.end(JSON.stringify(s));
     return;
   }
@@ -163,7 +163,7 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, "127.0.0.1", () => {
-  console.log(`repair-agent слушает http://localhost:${PORT}`);
-  console.log(`Проект: ${PROJECT_DIR}`);
-  console.log("Жду задачи от расширения. Не закрывай это окно (или поставь автозапуск через install-agent.ps1).");
+  console.log(`repair-agent listening on http://localhost:${PORT}`);
+  console.log(`Project: ${PROJECT_DIR}`);
+  console.log("Waiting for jobs from the extension. Don't close this window (or set up auto-start via install-agent.ps1).");
 });

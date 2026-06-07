@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // ============================================================================
 // Smoke gate (Move D). Run by Claude Code AFTER a repair, BEFORE telling the
-// user "готово". Verifies the repair is actually sound instead of trusting it
+// user "done". Verifies the repair is actually sound instead of trusting it
 // blindly. Exits non-zero on failure so an agent can branch on the result.
 //
 //   node scripts/smoke-check.mjs                  # build + selector sanity
@@ -33,13 +33,13 @@ function run(cmd) {
 console.log("Smoke check…");
 
 // 1. types
-if (!run("npm run compile")) fail("tsc --noEmit не прошёл — почини типы.");
-ok("типы компилируются");
+if (!run("npm run compile")) fail("tsc --noEmit failed — fix the types.");
+ok("types compile");
 
 // 2. build
-if (!run("npm run build")) fail("npm run build упал.");
-if (!existsSync(join(root, ".output/chrome-mv3/manifest.json"))) fail("сборка не дала manifest.json");
-ok("прод-сборка собирается");
+if (!run("npm run build")) fail("npm run build failed.");
+if (!existsSync(join(root, ".output/chrome-mv3/manifest.json"))) fail("build produced no manifest.json");
+ok("production build builds");
 
 // 3. selectors present in config
 const cfgPath = join(root, "src/lib/config.ts");
@@ -52,9 +52,9 @@ function readSelector(src, name) {
 
 for (const name of ["postSelector", "authorSelector", "textSelector"]) {
   const v = readSelector(cfg, name);
-  if (v === null) fail(`в config.ts не найден ${name}`);
-  if (!v.trim()) fail(`${name} в config.ts пустой`);
-  ok(`${name} задан: "${v}"`);
+  if (v === null) fail(`${name} not found in config.ts`);
+  if (!v.trim()) fail(`${name} in config.ts is empty`);
+  ok(`${name} set: "${v}"`);
 }
 
 // 4. pack cross-check — did we actually CHANGE the broken selectors?
@@ -71,10 +71,10 @@ if (packArg && existsSync(packArg)) {
     }
   }
   if (stillBroken.length) {
-    fail(`селекторы всё ещё не изменены, хотя находили 0: ${stillBroken.join(", ")}. ` +
-         `Обнови их по структуре из пакета.`);
+    fail(`selectors still unchanged even though they found 0: ${stillBroken.join(", ")}. ` +
+         `Update them per the structure from the pack.`);
   }
-  ok("все сломанные селекторы из пакета были изменены");
+  ok("all broken selectors from the pack were changed");
 }
 
-console.log("\nSMOKE OK — можно говорить пользователю «готово».");
+console.log("\nSMOKE OK — you can tell the user \"done\".");
