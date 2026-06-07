@@ -32,7 +32,7 @@ function setBadge(count: number, running: boolean): void {
 
 export default defineBackground(() => {
   chrome.runtime.onInstalled.addListener(() => {
-    void migrate().then(() => reconcileSchedules());
+    void migrate().then(() => reconcileSchedules()).catch((e) => console.error("migrate/reconcile failed", e));
     void reconcileRegistrations();
   });
   // also migrate + reconcile on cold start (SW wakes without onInstalled)
