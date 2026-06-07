@@ -175,18 +175,18 @@ export interface FieldMeta {
 
 export function fieldRegistry(cfg: RuntimeConfig): Record<string, FieldMeta> {
   return {
-    author: { desc: "Автор", core: true, fn: (a) => getAuthor(a, cfg) },
-    text: { desc: "Текст поста", core: true, fn: (a) => getText(a, cfg) },
-    ts: { desc: "Абсолютная дата (для отсечки по периоду)", core: false, fn: (a) => parseTime(a, cfg).ts },
-    permalink: { desc: "Ссылка на пост (дедуп)", core: false, fn: (a) => parseTime(a, cfg).permalink },
-    authorProfile: { desc: "Профиль автора (id, без захода)", core: false, fn: (a) => getAuthorProfile(a) },
-    badges: { desc: "Роль-бейджи (admin/mod/top)", core: false, fn: (a) => { const b = getBadges(a); return b.length ? b : null; } },
-    reactions: { desc: "Реакции (вовлечённость)", core: false, fn: (a) => getReactions(a) },
-    commentCountShown: { desc: "Показанное число комментариев", core: false, fn: (a) => getCommentCountShown(a) },
-    edited: { desc: "Метка 'изменено'", core: false, fn: (a) => getEdited(a) },
-    outboundLinks: { desc: "Внешние ссылки в посте", core: false, fn: (a) => getOutboundLinks(a) },
-    hasImage: { desc: "Есть изображение", core: false, fn: (a) => getHasImage(a) },
-    shares: { desc: "Число 'поделились'", core: false, fn: (a) => getShares(a) },
+    author: { desc: "Author", core: true, fn: (a) => getAuthor(a, cfg) },
+    text: { desc: "Post text", core: true, fn: (a) => getText(a, cfg) },
+    ts: { desc: "Absolute date (for period cutoff)", core: false, fn: (a) => parseTime(a, cfg).ts },
+    permalink: { desc: "Post link (dedup)", core: false, fn: (a) => parseTime(a, cfg).permalink },
+    authorProfile: { desc: "Author profile (id, without visiting)", core: false, fn: (a) => getAuthorProfile(a) },
+    badges: { desc: "Role badges (admin/mod/top)", core: false, fn: (a) => { const b = getBadges(a); return b.length ? b : null; } },
+    reactions: { desc: "Reactions (engagement)", core: false, fn: (a) => getReactions(a) },
+    commentCountShown: { desc: "Shown comment count", core: false, fn: (a) => getCommentCountShown(a) },
+    edited: { desc: "'Edited' marker", core: false, fn: (a) => getEdited(a) },
+    outboundLinks: { desc: "Outbound links in the post", core: false, fn: (a) => getOutboundLinks(a) },
+    hasImage: { desc: "Has image", core: false, fn: (a) => getHasImage(a) },
+    shares: { desc: "'Shares' count", core: false, fn: (a) => getShares(a) },
   };
 }
 

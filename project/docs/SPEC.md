@@ -1,123 +1,124 @@
-# Generic Social Extractor — спецификация проекта (handoff)
+# Generic Social Extractor — project specification (handoff)
 
-> Этот документ нужен, чтобы другой чат/разработчик мог продолжить работу над
-> приложением без потери контекста. Здесь: цель, история требований, архитектура,
-> описание каждого файла, форматы данных, и список открытых задач.
+> This document exists so that another chat/developer can continue work on the
+> application without losing context. It covers: the goal, the requirements history,
+> the architecture, a description of each file, the data formats, and the list of
+> open tasks.
 
-> **ℹ️ Обновление v1.0:** прототип 0.4 (vanilla JS) переработан на
-> TypeScript + WXT. Продукт и поведение те же, форматы данных сохранены 1:1.
-> Разделы 3–4 ниже описывают исходную логику и остаются верны по сути; актуальная
-> структура файлов, изменения и новый UI — в **разделе 9** в конце документа.
-> При расхождении деталей раздел 9 имеет приоритет.
+> **ℹ️ Update v1.0:** the 0.4 prototype (vanilla JS) was reworked to
+> TypeScript + WXT. The product and behavior are the same, the data formats are preserved 1:1.
+> Sections 3–4 below describe the original logic and remain essentially correct; the current
+> file structure, changes, and the new UI are in **section 9** at the end of the document.
+> Where details disagree, section 9 takes priority.
 >
-> **ℹ️ Обновление v1.1:** добавлена авто-починка через Claude (кнопка в
-> расширении → локальный агент → Claude Code чинит и пересобирает → статус в
-> попапе). Полное описание — **раздел 10**. Установка и использование — там же
-> и в `README.md` («Авто-починка через Claude»).
+> **ℹ️ Update v1.1:** auto-repair via Claude was added (a button in the
+> extension → a local agent → Claude Code fixes and rebuilds → status in the
+> popup). Full description — **section 10**. Installation and usage — there
+> and in `README.md` ("Auto-repair via Claude").
 >
-> **ℹ️ Обновление v1.2:** добавлено расписание авто-запуска по профилю (каждые
-> N часов или ежедневно в заданное время, по умолчанию выключено). Описание —
-> **раздел 11**.
+> **ℹ️ Update v1.2:** a per-profile auto-run schedule was added (every
+> N hours or daily at a set time, disabled by default). Description —
+> **section 11**.
 
 ---
 
-## 1. Что это и зачем
+## 1. What this is and why
 
-Локальное Chrome-расширение (Manifest V3) + Python-анализатор для **личного**
-сбора постов и комментариев из лент социальных площадок (изначально — группы
-Facebook) с последующим офлайн-анализом.
+A local Chrome extension (Manifest V3) + a Python analyzer for **personal**
+collection of posts and comments from the feeds of social platforms (initially —
+Facebook groups), followed by offline analysis.
 
-**Исходная задача пользователя:** собрать из обсуждений финансовой FB-группы,
-**что люди советовали покупать** (тикеры акций / ETF / бондов, в контексте
-TFSA для Канады/США) и **что из этого вышло** (упоминания результата). Сам
-анализ пользователь делает отдельно после экспорта — приложение должно отдать
-максимально размеченные данные.
+**The user's original task:** to collect, from the discussions of a financial FB group,
+**what people advised buying** (stock / ETF / bond tickers, in the context of
+a TFSA for Canada/US) and **what came of it** (mentions of the outcome). The
+analysis itself the user does separately after export — the application should hand over
+maximally annotated data.
 
-**Главный приоритет №1: не заблокировать аккаунт пользователя.**
-Приоритет №2: максимальная автоматизация (в рамках безопасности).
+**Top priority #1: do not get the user's account blocked.**
+Priority #2: maximum automation (within the bounds of safety).
 
-### Важные оговорки (этические/правовые)
-- Автоматический сбор противоречит ToS большинства площадок. Инструмент — для
-  личного разового/периодического анализа, не для масштабного скрапинга.
-- Данные о пользователях собираются ТОЛЬКО видимые в ленте (бейджи, реакции,
-  частота появления). Заход в профили за «стажем» намеренно НЕ делается (клик =
-  риск бана). «Стаж аккаунта» собрать нельзя без риска — это осознанное решение.
-- Логи НЕ содержат текстов постов и имён — только технические факты.
-
----
-
-## 2. История требований (хронология запросов пользователя)
-
-1. Как вытащить за период посты/комментарии про торговлю акциями из FB-группы.
-2. Подтверждение связки «локальный Chrome extension + analyzer».
-3. Не кликать вручную — расширение само раскрывает комментарии и все вложенные ответы.
-4. (Стратегический разбор + генератор идей по решению.)
-5. Локальное сохранение + шаблон данных; идея «оставить на день собирать».
-6. **Приоритет — не заблокироваться.** Выбран режим «A-тормозной»: авто-скролл,
-   но медленный, под присмотром, с инкрементальным сохранением.
-7. Человечность — настройка; все параметры под разные сайты — редактируемы в рантайме.
-8. (Подтверждение, что это уже есть; объяснение как пользоваться.)
-9. Максимальная автоматизация: авто-возобновление сессий (background-планировщик),
-   разметка советов/результатов под цель (advice/instrument/tfsa/region/outcome).
-10. Тест-режим: безопасная валидация работы без сбора.
-11. Сбор сигналов о пользователях (бейджи/реакции/частота) — анализатор сам считает
-    возможные метрики доверия. Заход в профиль за стажем — отклонён (риск).
-12. Логирование ошибок в файл, который можно прислать для обновления программы.
-13. Тест расширить: карта полей (что доступно/что собирается) + галочки collect,
-    снимок + кнопка «Обновить».
-14. Предупреждения о последствиях ослабления безопасного режима — по площадкам.
-15. Модульность: настройки + данные + лог раздельно для каждого сайта (namespaced).
-16. Tooltip на hover для каждой настройки (назначение + почему такой дефолт).
-17. Debug-режим: раскрывающаяся панель с живым состоянием.
-18. Вопрос про структуру вкладок → переделать попап в настоящие вкладки.
-19. Условия остановки прод/тест режима (документированы) + добавлен авто-стоп по
-    серии пустых извлечений / ошибок подряд.
-20. Онбординг-поток: автоподбор профиля по URL, мастер нового сайта, подсказка
-    шагов, мягкое требование теста перед стартом, флаг lastTestOk.
-21. Админ-вкладка: список профилей, открыть сайт, чекбокс «открыть и начать»,
-    раскрытие статистики, действия (экспорт/очистить/удалить), удаление профиля.
-22. Кнопка «Открыть» теперь сначала прогоняет тест, и только при успехе → прод-сбор.
-23. (Этот документ + zip.)
+### Important caveats (ethical/legal)
+- Automated collection violates the ToS of most platforms. The tool is for
+  personal one-off/periodic analysis, not for large-scale scraping.
+- User data is collected ONLY what is visible in the feed (badges, reactions,
+  frequency of appearance). Visiting profiles for "tenure" is deliberately NOT done (a click =
+  ban risk). "Account tenure" cannot be collected without risk — this is a deliberate decision.
+- Logs do NOT contain post texts or names — only technical facts.
 
 ---
 
-## 3. Архитектура
+## 2. Requirements history (chronology of the user's requests)
+
+1. How to pull, over a period, posts/comments about stock trading from an FB group.
+2. Confirmation of the "local Chrome extension + analyzer" combination.
+3. Don't click manually — the extension itself expands comments and all nested replies.
+4. (Strategic breakdown + idea generator for the solution.)
+5. Local saving + data template; the idea of "leaving it for a day to collect."
+6. **Priority — don't get blocked.** The "A-braked" mode was chosen: auto-scroll,
+   but slow, supervised, with incremental saving.
+7. Human-likeness — configurable; all parameters for different sites are editable at runtime.
+8. (Confirmation that this already exists; explanation of how to use it.)
+9. Maximum automation: auto-resume of sessions (a background scheduler),
+   annotation of advice/outcomes against the goal (advice/instrument/tfsa/region/outcome).
+10. Test mode: safe validation of operation without collecting.
+11. Collecting signals about users (badges/reactions/frequency) — the analyzer itself computes
+    possible trust metrics. Visiting a profile for tenure — rejected (risk).
+12. Logging errors to a file that can be sent in to update the program.
+13. Extend the test: a field map (what's available / what's being collected) + collect checkboxes,
+    a snapshot + a "Refresh" button.
+14. Warnings about the consequences of weakening the safe mode — per platform.
+15. Modularity: settings + data + log separately for each site (namespaced).
+16. A tooltip on hover for each setting (purpose + why this default).
+17. Debug mode: an expandable panel with live state.
+18. A question about the tab structure → rework the popup into real tabs.
+19. Stop conditions for prod/test mode (documented) + added an auto-stop on a
+    streak of empty extractions / consecutive errors.
+20. Onboarding flow: auto-selection of a profile by URL, a new-site wizard, a hint about
+    the steps, a soft requirement to test before starting, a lastTestOk flag.
+21. Admin tab: a list of profiles, open the site, an "open and start" checkbox,
+    expandable statistics, actions (export/clear/delete), deleting a profile.
+22. The "Open" button now first runs a test, and only on success → prod collection.
+23. (This document + a zip.)
+
+---
+
+## 3. Architecture
 
 ```
-┌─────────────┐   сообщения    ┌──────────────┐
-│  popup.js   │ ─────────────► │  content.js  │  (на странице сайта)
-│ (UI/вкладки)│ ◄───────────── │ (сбор/тест)  │
+┌─────────────┐   messages     ┌──────────────┐
+│  popup.js   │ ─────────────► │  content.js  │  (on the site's page)
+│ (UI/tabs)   │ ◄───────────── │ (collect/test)│
 └─────┬───────┘                └──────┬───────┘
       │ AUTO_START/STOP               │ SESSION_DONE
       ▼                               ▼
 ┌──────────────┐               chrome.storage.local
-│ background.js│◄──────────────  (namespaced по профилю)
-│ (планировщик)│
+│ background.js│◄──────────────  (namespaced by profile)
+│ (scheduler)  │
 └──────────────┘
 
-Экспорт JSON ──► analyzer.py (офлайн разметка/метрики/разбор лога)
+JSON export ──► analyzer.py (offline annotation/metrics/log parsing)
 ```
 
-- **popup** — весь UI: вкладки, профили, настройки, тест, сбор, лог, debug, админ.
-  Хранит профили в `chrome.storage.local` под ключами `profiles` и `activeProfile`.
-- **content.js** — инжектится на все страницы; делает скролл, раскрытие, парсинг,
-  тест, карту полей; пишет буфер и лог. Конфиг получает в рантайме из попапа.
-- **background.js** — service worker; планировщик авто-возобновления сессий через
+- **popup** — the entire UI: tabs, profiles, settings, test, collection, log, debug, admin.
+  Stores profiles in `chrome.storage.local` under the keys `profiles` and `activeProfile`.
+- **content.js** — injected into all pages; does scrolling, expansion, parsing,
+  testing, the field map; writes the buffer and the log. Gets its config at runtime from the popup.
+- **background.js** — a service worker; the scheduler for auto-resuming sessions via
   `chrome.alarms`.
-- **analyzer.py** — отдельный Python; читает выгруженные JSON, размечает советы,
-  считает метрики доверия по авторам, и умеет разбирать лог-файл.
+- **analyzer.py** — a separate Python program; reads the exported JSON, annotates advice,
+  computes trust metrics per author, and can parse the log file.
 
-### Обмен сообщениями (типы)
+### Message exchange (types)
 `START, STOP, EXPORT, STATUS, PING, TEST, FIELD_MAP, SET_FIELDS, GET_LOG,
 CLEAR_LOG, CLEAR, DEBUG_STATE` (popup→content);
 `AUTO_START, AUTO_STOP, AUTO_STATUS, SESSION_DONE` (popup↔background);
-content шлёт `SESSION_DONE` в background по окончании авто-сессии.
+content sends `SESSION_DONE` to background at the end of an auto-session.
 
 ---
 
-## 4. Модель данных
+## 4. Data model
 
-### Профиль (в chrome.storage.local → profiles[key])
+### Profile (in chrome.storage.local → profiles[key])
 ```
 {
   key, label, urlMatch, homeUrl,
@@ -126,315 +127,315 @@ content шлёт `SESSION_DONE` в background по окончании авто-�
   maxEmptyStreak, maxErrorStreak,
   postSelector, authorSelector, textSelector, permalinkSelector, timeSelector,
   expandTexts[], moreCommentsTexts[], moreRepliesTexts[], blockedTexts[],
-  fields: { <fieldName>: true/false },   // выбор collect из карты полей
-  lastTestOk: "YYYY-MM-DD"               // дата успешного теста (или отсутствует)
+  fields: { <fieldName>: true/false },   // collect choices from the field map
+  lastTestOk: "YYYY-MM-DD"               // date of a successful test (or absent)
 }
 ```
 
-### Namespaced-хранилище (модульность по сайтам)
-- буфер постов: `extract_buffer__<key>`
-- лог: `extract_log__<key>`
-- профили (общий): `profiles`, активный: `activeProfile`
-- состояние планировщика: `scheduler_state`
+### Namespaced storage (per-site modularity)
+- post buffer: `extract_buffer__<key>`
+- log: `extract_log__<key>`
+- profiles (shared): `profiles`, active: `activeProfile`
+- scheduler state: `scheduler_state`
 
-### Запись поста (буфер / экспорт `generic-extract/v1`)
+### Post record (buffer / export `generic-extract/v1`)
 ```
 {
   id, permalink, author, text, timeLabel, ts,
   commentCount, comments: [{ author, text, depth, replyTo, authorProfile?, badges?, reactions? }],
   authorProfile?, badges?[], reactions?, commentCountShown?,
-  edited?, outboundLinks?[], hasImage?, shares?,   // опциональные, по выбору полей
+  edited?, outboundLinks?[], hasImage?, shares?,   // optional, per the field selection
   scrapedAt, status
 }
 ```
-Опциональные поля пишутся только если включены в `profile.fields` (карта полей).
+Optional fields are written only if enabled in `profile.fields` (the field map).
 
-### Лог (`extractor-log/v1`)
+### Log (`extractor-log/v1`)
 ```
 { _schema, _meta: { profile, url, exportedAt, entries, counts, currentConfigSelectors }, log: [ { t, level, where, msg, ... } ] }
 ```
 
 ---
 
-## 5. Поведение сбора (важно для доработки)
+## 5. Collection behavior (important for further work)
 
-### Условия автоматической остановки сессии (endReason)
-- `blocked` — найден текст из blockedTexts или iframe капчи.
-- `session_end` — превышен sessionLimitMin, ИЛИ staleLimit шагов без новых постов.
-- `cutoff` — встречен пост старше даты отсечки (если задана).
-- `empty_streak` — maxEmptyStreak (деф. 15) постов подряд без текста и автора (селекторы сломаны).
-- `error_streak` — maxErrorStreak (деф. 8) ошибок обработки подряд.
+### Conditions for automatically stopping a session (endReason)
+- `blocked` — text from blockedTexts or a captcha iframe was found.
+- `session_end` — sessionLimitMin was exceeded, OR staleLimit steps without new posts.
+- `cutoff` — a post older than the cutoff date was encountered (if set).
+- `empty_streak` — maxEmptyStreak (default 15) posts in a row with no text and no author (selectors broken).
+- `error_streak` — maxErrorStreak (default 8) processing errors in a row.
 
-В авто-режиме терминальные причины (`cutoff/blocked/empty_streak/error_streak`)
-останавливают ВСЮ серию; `session_end` → пауза 60–120 мин и следующая сессия.
+In auto mode, terminal reasons (`cutoff/blocked/empty_streak/error_streak`)
+stop the ENTIRE series; `session_end` → a 60–120 min pause and the next session.
 
-### Ручная остановка
-Кнопка «Стоп + скачать»; закрытие/перезагрузка вкладки (есть инкрементальное
-сохранение каждые saveEvery постов).
+### Manual stop
+The "Stop + download" button; closing/reloading the tab (there is incremental
+saving every saveEvery posts).
 
-### Безопасность («человечность»)
-Пресеты paranoid/careful/fast выставляют задержки. careful — дефолт. Случайный
-разброс задержек, паузы «на чтение», иногда скролл вверх, лимит сессии, паузы
-между сессиями, лимит сессий/сутки, авто-стоп при капче. Предупреждения о
-последствиях при ослаблении — по площадкам (risk_notes.template.json).
+### Safety ("human-likeness")
+The paranoid/careful/fast presets set the delays. careful — default. Random
+jitter on delays, "reading" pauses, occasional scrolling up, a session limit, pauses
+between sessions, a sessions-per-day limit, an auto-stop on captcha. Warnings about
+the consequences of weakening — per platform (risk_notes.template.json).
 
-### Онбординг (при открытии попапа)
-Автоподбор профиля по URL (самый длинный совпавший urlMatch); подсказка шага
-(нет теста → Тест; нет полей → выбрать; есть буфер → продолжить/заново).
-Кнопка «Открыть» в админке: переход на homeUrl → ожидание → авто-тест → при
-успехе прод-сбор (с предупреждением если настройки рискованны).
+### Onboarding (when the popup opens)
+Auto-selection of a profile by URL (the longest matching urlMatch); a step hint
+(no test → Test; no fields → choose; buffer present → continue/restart).
+The "Open" button in the admin: navigate to homeUrl → wait → auto-test → on
+success prod collection (with a warning if the settings are risky).
 
 ---
 
-## 6. analyzer.py — режимы
+## 6. analyzer.py — modes
 
 ```
-# разметка советов/результатов + метрики авторов
+# annotation of advice/outcomes + author metrics
 python analyzer.py extract_*.json --since 2024-01-01 --format csv --out advice.csv --authors authors.json
-# разбор лога с авто-диагнозом
+# log parsing with auto-diagnosis
 python analyzer.py --log extractor_log_*.json
-# диагноз пакета починки (лог + обезличенная структура) → REPAIR-JSON для агента
+# diagnosis of a repair pack (log + de-identified structure) → REPAIR-JSON for the agent
 python analyzer.py --pack repair_pack_*.json
 ```
-Размечает: advice (buy/sell/hold/mention), instrument (stock/etf/bond),
-tfsa_mentioned, region (CA/US/both), outcome (up/down/profit/loss). Сортирует по
-релевантности. Профилирует, какие метрики доверия возможны на данных, и агрегирует
-авторов (частота появления, средние реакции, бейджи).
+Annotates: advice (buy/sell/hold/mention), instrument (stock/etf/bond),
+tfsa_mentioned, region (CA/US/both), outcome (up/down/profit/loss). Sorts by
+relevance. Profiles which trust metrics are possible on the data, and aggregates
+authors (frequency of appearance, average reactions, badges).
 
-Эвристики (словари KEYWORDS/BUY/SELL/ETF_HINTS/CA_HINTS и т.д.) — расширяемы под
-лексику конкретной группы. Это извлечение сигналов, НЕ финансовый совет.
-
----
-
-## 7. Открытые задачи / идеи на будущее
-
-- **outcome не связывает «совет в марте» → «акция выросла к декабрю»** — нужен
-  внешний источник рыночных данных; сейчас ловит результат только если он в том же тексте.
-- ✅ **Экспорт из админки больше не требует открытой вкладки** (AB#331) — Админ-экспорт
-  читает буфер напрямую из `chrome.storage` и скачивает файл из попапа (общий
-  `buildExtract` → `generic-extract/v1`). Live-экспорт на вкладке «Сбор» по-прежнему
-  идёт через content-скрипт (там нужен буфер текущей сессии в памяти).
-- **Поток «Открыть→тест→старт» живёт пока попап открыт** (ограничение попапов Chrome).
-  Перенос в background сделал бы его устойчивым к закрытию.
-- ✅ **Авто-подсказка селекторов** (AB#333) — кнопка «Подобрать селекторы» на вкладке
-  «Тест» сканирует страницу (read-only эвристика в `features/collector/suggest.ts`):
-  находит повторяющийся контейнер поста и лучшие селекторы автор/текст/время/пермалинк
-  по fill-rate, показывает кандидатов и по «Применить» заполняет настройки (пользователь
-  проверяет + Тест перед сохранением). Закрывает ручной подбор через DevTools.
-- ✅ **Авто-починка через Claude** — добавлена (см. раздел 10). Закрывает ручной
-  цикл «поймал поломку → DevTools → правка профиля»: кнопка в расширении →
-  локальный агент → Claude Code чинит и пересобирает → статус в попапе.
-- **Нативные tooltip с задержкой ~1с** — при желании заменить кастомными.
-- ✅ **Иконка расширения** — добавлена (16/32/48/128, см. раздел 9).
-- Возможный **side-panel** для непрерывного debug-стрима (сейчас панель живёт пока попап открыт).
-- Жёсткая физическая изоляция профилей (сейчас логическая через namespace) — при необходимости.
+Heuristics (the KEYWORDS/BUY/SELL/ETF_HINTS/CA_HINTS dictionaries, etc.) — extensible to
+the vocabulary of a specific group. This is signal extraction, NOT financial advice.
 
 ---
 
-## 8. Тестирование/валидация
+## 7. Open tasks / ideas for the future
 
-JS-файлы проверяются `node --check`. Python — `ast.parse`. Логика порогов,
-автоподбора, потока тест→прод проверялась эмуляцией в Node (без браузера).
-Полноценного браузерного теста на живом FB не проводилось — селекторы по умолчанию
-рассчитаны на текущую вёрстку FB и ОЖИДАЕМО потребуют правки при редизайне (для
-этого есть тест-режим, карта полей, лог и авто-диагноз).
+- **outcome does not connect "advice in March" → "the stock rose by December"** — an
+  external source of market data is needed; right now it catches the outcome only if it's in the same text.
+- ✅ **Export from the admin no longer requires an open tab** (AB#331) — Admin export
+  reads the buffer directly from `chrome.storage` and downloads the file from the popup (shared
+  `buildExtract` → `generic-extract/v1`). Live export on the "Collect" tab still
+  goes through the content script (there it needs the current session's buffer in memory).
+- **The "Open→test→start" flow lives only while the popup is open** (a Chrome popup limitation).
+  Moving it into background would make it resilient to closing.
+- ✅ **Auto-suggestion of selectors** (AB#333) — a "Suggest selectors" button on the
+  "Test" tab scans the page (a read-only heuristic in `features/collector/suggest.ts`):
+  it finds the repeating post container and the best author/text/time/permalink selectors
+  by fill-rate, shows candidates, and on "Apply" fills in the settings (the user
+  checks them + Test before saving). Closes out manual selection via DevTools.
+- ✅ **Auto-repair via Claude** — added (see section 10). Closes out the manual
+  cycle "caught a breakage → DevTools → edit the profile": a button in the extension →
+  a local agent → Claude Code fixes and rebuilds → status in the popup.
+- **Native tooltips with a ~1s delay** — could be replaced with custom ones if desired.
+- ✅ **Extension icon** — added (16/32/48/128, see section 9).
+- A possible **side-panel** for a continuous debug stream (right now the panel lives only while the popup is open).
+- Hard physical isolation of profiles (right now it's logical, via namespace) — if needed.
 
 ---
 
-## 9. Рефактор v1.0 (TypeScript + WXT)
+## 8. Testing/validation
 
-Прототип 0.4 (плоские `popup.js`/`content.js`/`background.js` на vanilla JS) был
-приведён к индустриальным стандартам. **Поведение и форматы данных не менялись** —
-`analyzer.py` работает без правок; схемы экспорта `generic-extract/v1` и
-`extractor-log/v1` сохранены 1:1.
+JS files are checked with `node --check`. Python — with `ast.parse`. The logic of the thresholds,
+auto-selection, and the test→prod flow was checked via emulation in Node (without a browser).
+A full browser test on live FB was not performed — the default selectors are
+designed for the current FB markup and will EXPECTEDLY need editing on a redesign (this
+is what the test mode, the field map, the log, and the auto-diagnosis are for).
 
-### 9.1 Стек
-- **WXT** — генерирует MV3-манифест из одного источника (`wxt.config.ts`), HMR,
-  кросс-браузерная сборка. Манифест больше не правится руками.
-- **TypeScript (strict)** — типобезопасность межконтекстных сообщений.
-- **Vanilla TS в popup** (без React — UI это вкладки с простыми контролами).
+---
 
-### 9.2 Структура файлов (заменяет «по одному файлу» из раздела 3)
+## 9. Refactor v1.0 (TypeScript + WXT)
+
+The 0.4 prototype (flat `popup.js`/`content.js`/`background.js` in vanilla JS) was
+brought up to industry standards. **The behavior and data formats did not change** —
+`analyzer.py` works without edits; the export schemas `generic-extract/v1` and
+`extractor-log/v1` are preserved 1:1.
+
+### 9.1 Stack
+- **WXT** — generates the MV3 manifest from a single source (`wxt.config.ts`), HMR,
+  cross-browser builds. The manifest is no longer hand-edited.
+- **TypeScript (strict)** — type safety for cross-context messages.
+- **Vanilla TS in the popup** (no React — the UI is tabs with simple controls).
+
+### 9.2 File structure (replaces the "one file each" from section 3)
 ```
 src/
   lib/
-    types.ts        доменные типы (Profile, PostRecord, LogEntry, SchedulerState…)
-    messaging.ts    типизированная шина сообщений (discriminated union) + валидация
-    storage.ts      типизированный repository chrome.storage + schemaVersion + migrate()
-    config.ts       дефолты, пресеты, фабрика профилей (как данные)
-    util.ts         чистые хелперы + storage-логгер
-    popup-data.ts   тексты подсказок (HELP) и риск-ноты по площадкам (RISK)
-    system.ts       сбор системных метрик для админ-вкладки System
+    types.ts        domain types (Profile, PostRecord, LogEntry, SchedulerState…)
+    messaging.ts    a typed message bus (discriminated union) + validation
+    storage.ts      a typed chrome.storage repository + schemaVersion + migrate()
+    config.ts       defaults, presets, the profile factory (as data)
+    util.ts         pure helpers + the storage logger
+    popup-data.ts   hint texts (HELP) and per-platform risk notes (RISK)
+    system.ts       collection of system metrics for the System admin tab
   features/
-    collector/parser.ts       чистое чтение DOM (бывшие get*/parse* из content.js)
-    collector/test-runner.ts  тест-режим + карта полей (только чтение)
-    collector/engine.ts       класс Collector: состояние сессии и цикл сбора
-    scheduler/scheduler.ts    авто-возобновление (бывший background.js), stateless
+    collector/parser.ts       pure DOM reading (the former get*/parse* from content.js)
+    collector/test-runner.ts  test mode + the field map (read-only)
+    collector/engine.ts       the Collector class: session state and the collection loop
+    scheduler/scheduler.ts    auto-resume (the former background.js), stateless
   entrypoints/
-    background.ts   service worker: миграции + роутинг сообщений в scheduler
-    content.ts      тонкий адаптер: валидирует сообщения → Collector/test-runner
-    popup/          index.html + main.ts (бывший popup.js)
-  public/_locales/{en,ru}/   i18n-каркас
-  public/icon/               иконки 16/32/48/128 (PNG)
-design/             исходные SVG иконок (в сборку не идут)
+    background.ts   service worker: migrations + routing messages to the scheduler
+    content.ts      a thin adapter: validates messages → Collector/test-runner
+    popup/          index.html + main.ts (the former popup.js)
+  public/_locales/{en,ru}/   the i18n scaffold
+  public/icon/               icons 16/32/48/128 (PNG)
+design/             the source SVGs of the icons (not included in the build)
 ```
-Правило: бизнес-логика — только в `lib/` и `features/`, не в DOM/UI слое.
+Rule: business logic — only in `lib/` and `features/`, not in the DOM/UI layer.
 
-### 9.3 Обмен сообщениями
-Те же типы, что в разделе 3.5, но теперь как один discriminated union в
-`lib/messaging.ts` (`ContentMessage | BackgroundMessage`). Все вызовы идут через
-типизированные `send()` / `sendToTab()`; входящие сообщения проверяются
-`isTrustedMessage()` (отправитель = наше расширение, тип из союза).
+### 9.3 Message exchange
+The same types as in section 3.5, but now as a single discriminated union in
+`lib/messaging.ts` (`ContentMessage | BackgroundMessage`). All calls go through
+the typed `send()` / `sendToTab()`; incoming messages are checked by
+`isTrustedMessage()` (sender = our extension, type from the union).
 
-### 9.4 Хранилище и миграции
-`lib/storage.ts` — единственная точка доступа к `chrome.storage.local`. Ключи те
-же (`profiles`, `activeProfile`, `extract_buffer__<key>`, `extract_log__<key>`,
-`scheduler_state`) плюс `schemaVersion`. `migrate()` запускается на
-`onInstalled` и на холодном старте SW; апгрейд по одному шагу версии за раз.
+### 9.4 Storage and migrations
+`lib/storage.ts` — the single point of access to `chrome.storage.local`. The keys are the
+same (`profiles`, `activeProfile`, `extract_buffer__<key>`, `extract_log__<key>`,
+`scheduler_state`) plus `schemaVersion`. `migrate()` runs on
+`onInstalled` and on the SW's cold start; upgrades one version step at a time.
 
-### 9.5 Изменения в разрешениях (least-privilege)
-- `host_permissions` сужены с `*://*/*` до Facebook; прочие сайты — через
-  `optional_host_permissions` по запросу, не при установке.
-- Убраны неиспользуемые `downloads` и `scripting`. Осталось: `storage`, `tabs`,
-  `alarms`, `notifications` — ровно то, что вызывает код.
-- XSS-вектор устранён: рендеринг через `textContent`/DOM, без `innerHTML` с данными.
+### 9.5 Permission changes (least-privilege)
+- `host_permissions` narrowed from `*://*/*` to Facebook; other sites — via
+  `optional_host_permissions` on request, not at install.
+- The unused `downloads` and `scripting` were removed. What remains: `storage`, `tabs`,
+  `alarms`, `notifications` — exactly what the code invokes.
+- The XSS vector was eliminated: rendering via `textContent`/DOM, no `innerHTML` with data.
 
-### 9.6 Новое в UI
-- **Иконки** 16/32/48/128 (концепт «строки ленты + узел сбора»). Крупные размеры
-  детальные, мелкие — упрощённый вариант для тулбара. Закрывает старую открытую
-  задачу про отсутствующий `icon.png`.
-- **Админ-вкладка → две под-вкладки:**
-  - **Profiles** — прежний список профилей (статистика + действия).
-  - **System** — диагностика: версия расширения и версия схемы данных
-    (сохранённая / текущая), использование `chrome.storage` (`getBytesInUse` + бар
-    с порогом 80%), агрегаты (профили, протестировано, посты, записи логов,
-    ошибки/предупреждения, крупнейший профиль), состояние планировщика и
-    окружение (браузер/платформа/язык/сеть). Кнопка «Обновить метрики».
+### 9.6 New in the UI
+- **Icons** 16/32/48/128 (the "feed rows + collection node" concept). The large sizes are
+  detailed, the small ones — a simplified variant for the toolbar. Closes out the old open
+  task about the missing `icon.png`.
+- **Admin tab → two sub-tabs:**
+  - **Profiles** — the previous profile list (statistics + actions).
+  - **System** — diagnostics: the extension version and the data schema version
+    (saved / current), `chrome.storage` usage (`getBytesInUse` + a bar
+    with an 80% threshold), aggregates (profiles, tested, posts, log entries,
+    errors/warnings, the largest profile), the scheduler state, and the
+    environment (browser/platform/language/network). A "Refresh metrics" button.
 
-### 9.7 Сборка и проверка
-`npm install` → `npm run compile` (`tsc --noEmit`, проходит) → `npm run build`
-(прод-сборка в `.output/chrome-mv3/`, проходит). Загрузка: `chrome://extensions`
-→ «Загрузить распакованное» → папка `.output/chrome-mv3/`.
+### 9.7 Build and verification
+`npm install` → `npm run compile` (`tsc --noEmit`, passes) → `npm run build`
+(a prod build in `.output/chrome-mv3/`, passes). Loading: `chrome://extensions`
+→ "Load unpacked" → the `.output/chrome-mv3/` folder.
 
 ---
 
-## 10. Авто-починка через Claude (v1.1)
+## 10. Auto-repair via Claude (v1.1)
 
-Закрывает ручной цикл починки селекторов и добавления фич. Пользователь
-работает в расширении; когда что-то ломается или нужна доработка — описывает
-задачу в попапе и нажимает кнопку, дальше всё происходит само, статус
-возвращается в попап.
+Closes out the manual cycle of fixing selectors and adding features. The user
+works in the extension; when something breaks or needs improvement — they describe
+the task in the popup and press a button, after which everything happens by itself, and the status
+comes back to the popup.
 
-### 10.1 Зачем
-~90% поломок инструмента — устаревшие CSS-селекторы FB (это *данные* в
-`config.ts`/профиле, а не баг кода). Раньше: поймал поломку → DevTools → ручной
-поиск селекторов → правка → перетест. Теперь: кнопка → диагноз → починка →
-пересборка → вердикт, без участия человека в коде.
+### 10.1 Why
+~90% of the tool's breakages are stale FB CSS selectors (these are *data* in
+`config.ts`/the profile, not a code bug). Before: caught a breakage → DevTools → a manual
+search for selectors → an edit → a retest. Now: a button → diagnosis → fix →
+rebuild → verdict, with no human involvement in the code.
 
-### 10.2 Архитектура
-Браузерное расширение не может запускать программы на ПК (песочница). Мост —
-локальный агент `scripts/repair-agent.mjs` (Node.js) на `http://localhost:7345`:
+### 10.2 Architecture
+A browser extension cannot run programs on the PC (sandbox). The bridge is a
+local agent `scripts/repair-agent.mjs` (Node.js) at `http://localhost:7345`:
 ```
-Расширение (вкладка Починка)
+Extension (Repair tab)
    │  POST /repair  { repair-job/v1: message, log, domSnapshot, files }
    ▼
-repair-agent.mjs ──spawn──► claude -p  (Claude Code, читает CLAUDE.md)
-   │                              │ диагноз (analyzer.py --pack) → правка
-   │                              │ селекторов/кода → гейт smoke-check.mjs
-   │  GET /status?job=<id>        │ → запись вердикта в incoming/verdict_<id>.txt
+repair-agent.mjs ──spawn──► claude -p  (Claude Code, reads CLAUDE.md)
+   │                              │ diagnosis (analyzer.py --pack) → edit of
+   │                              │ selectors/code → the smoke-check.mjs gate
+   │  GET /status?job=<id>        │ → write the verdict to incoming/verdict_<id>.txt
    ▼ ◄────────────────────────────┘
-Расширение показывает статус: working | done | error
+The extension shows the status: working | done | error
 ```
-Обычный localhost-HTTP. НЕ Native Messaging — нет реестра, нет манифеста хоста,
-нет привязки к ID расширения. `host_permissions` получает узкий
+Plain localhost HTTP. NOT Native Messaging — no registry, no host manifest,
+no binding to the extension ID. `host_permissions` gets a narrow
 `http://localhost:7345/*`.
 
-### 10.3 Компоненты
-- **UI**: вкладка «Починка» (`popup/index.html` + `main.ts`) — textarea задачи,
-  input файлов (base64), кнопка отправки, опрос `/status` каждые 2с, строка
-  статуса. Сообщение `DOM_SNAPSHOT` (`messaging.ts`) тянет обезличенную
-  структуру страницы из `test-runner.ts::domSnapshot()`.
-- **Агент**: `scripts/repair-agent.mjs` — HTTP-сервер, пишет задачу в
-  `incoming/<jobId>/job.json` + приложенные файлы, запускает Claude Code в
-  print-режиме (`claude -p --dangerously-skip-permissions`, промпт через stdin),
-  отдаёт статус/вердикт.
-- **Инструкция**: `CLAUDE.md` — как чинить (диагноз → уровень починки →
-  обязательный гейт → вердикт в verdict-файл).
-- **Гейт**: `scripts/smoke-check.mjs` — `compile` + `build` + проверка непустых
-  селекторов + (с пакетом) проверка, что сломанные селекторы реально изменены.
-  Защита от ложного «готово».
-- **Диагноз**: `analyzer.py --pack` — читает `repair-pack/v1`, печатает
+### 10.3 Components
+- **UI**: the "Repair" tab (`popup/index.html` + `main.ts`) — a task textarea,
+  a file input (base64), a send button, polling `/status` every 2s, a status
+  line. The `DOM_SNAPSHOT` message (`messaging.ts`) pulls the de-identified
+  page structure from `test-runner.ts::domSnapshot()`.
+- **Agent**: `scripts/repair-agent.mjs` — an HTTP server, writes the task to
+  `incoming/<jobId>/job.json` + the attached files, launches Claude Code in
+  print mode (`claude -p --dangerously-skip-permissions`, prompt via stdin),
+  serves the status/verdict.
+- **Instructions**: `CLAUDE.md` — how to fix (diagnosis → repair level →
+  mandatory gate → verdict to the verdict file).
+- **Gate**: `scripts/smoke-check.mjs` — `compile` + `build` + a check that the
+  selectors are non-empty + (with a pack) a check that the broken selectors were actually changed.
+  Protection against a false "done".
+- **Diagnosis**: `analyzer.py --pack` — reads `repair-pack/v1`, prints
   REPAIR-JSON (`cause`: stale_selectors | parser_bug | blocked | clean | unknown).
-- **Установка автозапуска**: `install-agent.ps1` — кладёт VBS-обёртку в Startup
-  Windows, запускает агент в фоне, проверяет `/ping`.
+- **Autostart installation**: `install-agent.ps1` — places a VBS wrapper in the Windows
+  Startup folder, launches the agent in the background, checks `/ping`.
 
-### 10.4 Приватность
-В агент и в Claude уходит только техническая структура (теги/классы/role/aria/
-data-*/формы ссылок) и лог — БЕЗ текстов постов, имён и реальных URL. Тот же
-приватный барьер, что у лога (`util.ts::Logger`). Скрабинг — в
-`test-runner.ts::domSnapshot()` (функции `scrub`/`skeleton`).
+### 10.4 Privacy
+Only the technical structure (tags/classes/role/aria/
+data-*/the shape of links) and the log go to the agent and to Claude — WITHOUT post
+texts, names, or real URLs. The same privacy barrier as the log (`util.ts::Logger`).
+The scrubbing — in `test-runner.ts::domSnapshot()` (the `scrub`/`skeleton` functions).
 
-### 10.5 Новые форматы данных
-- `dom-snapshot/v1` — обезличенная структура страницы (`types.ts::DomSnapshot`).
-- `repair-pack/v1` — лог + структура + селекторы профиля (ручной экспорт кнопкой).
-- `repair-job/v1` — то же + `message` пользователя + `files` (отправка агенту).
-Схемы сбора `generic-extract/v1` и лога `extractor-log/v1` НЕ менялись —
-`analyzer.py` совместим.
+### 10.5 New data formats
+- `dom-snapshot/v1` — the de-identified page structure (`types.ts::DomSnapshot`).
+- `repair-pack/v1` — log + structure + the profile's selectors (manual export via a button).
+- `repair-job/v1` — the same + the user's `message` + `files` (sent to the agent).
+The collection schema `generic-extract/v1` and the log schema `extractor-log/v1` did NOT change —
+`analyzer.py` is compatible.
 
-### 10.6 Установка и использование
-Установка (один раз): `npm install` → `install-agent.ps1`. Требует Node.js и
-Claude Code (`claude` в PATH). Перезагрузить расширение для разрешения localhost.
-Использование: вкладка Починка → описать задачу (для поломок селекторов держать
-открытой вкладку FB) → опц. приложить файлы → «Отправить» → читать статус.
-Ручной путь без агента: «Сохранить пакет» → `claude "почини по пакету в incoming/"`.
+### 10.6 Installation and usage
+Installation (once): `npm install` → `install-agent.ps1`. Requires Node.js and
+Claude Code (`claude` in PATH). Reload the extension to grant localhost.
+Usage: the Repair tab → describe the task (for selector breakages keep the
+FB tab open) → optionally attach files → "Send" → read the status.
+The manual path without the agent: "Save pack" → `claude "fix per the pack in incoming/"`.
 
-### 10.7 Границы / риски
-- Агент должен быть запущен (автозапуск). Статус «агент не отвечает» = не запущен.
-- `--dangerously-skip-permissions` даёт Claude действовать без пошаговых
-  подтверждений — приемлемо для личного инструмента под контролем пользователя.
-- `cause=parser_bug` (правка TS-кода) требует сильной модели; починка селекторов
-  работает на любой.
-- При `cause=blocked` код не трогается — это защита аккаунта (приоритет №1).
+### 10.7 Boundaries / risks
+- The agent must be running (autostart). The status "agent not responding" = not running.
+- `--dangerously-skip-permissions` lets Claude act without step-by-step
+  confirmations — acceptable for a personal tool under the user's control.
+- `cause=parser_bug` (editing TS code) requires a strong model; selector repair
+  works on any.
+- On `cause=blocked` the code is not touched — this is account protection (priority #1).
 
 ---
 
-## 11. Расписание авто-запуска по профилю (v1.2)
+## 11. Per-profile auto-run schedule (v1.2)
 
-Per-profile повторяющийся запуск сбора по графику. По умолчанию выключено для
-всех профилей — ничего не запускается, пока пользователь явно не включит.
+A per-profile recurring run of collection on a schedule. Disabled by default for
+all profiles — nothing runs until the user explicitly enables it.
 
-### 11.1 Модель данных
-Поле `schedule?: ScheduleConfig` на `Profile` (`types.ts`):
-- `enabled` — вкл/выкл (по умолчанию false);
-- `mode` — "interval" (каждые N часов) | "daily" (ежедневно в HH:MM);
-- `everyHours` — для interval;
-- `dailyHour` / `dailyMinute` — для daily (локальное время);
-- `days[]` — ограничение по дням недели (0=Вс…6=Сб; пусто = каждый день);
-- `lastRunAt` / `nextRunAt` — служебные, проставляет планировщик.
+### 11.1 Data model
+A `schedule?: ScheduleConfig` field on `Profile` (`types.ts`):
+- `enabled` — on/off (default false);
+- `mode` — "interval" (every N hours) | "daily" (daily at HH:MM);
+- `everyHours` — for interval;
+- `dailyHour` / `dailyMinute` — for daily (local time);
+- `days[]` — a restriction by day of week (0=Sun…6=Sat; empty = every day);
+- `lastRunAt` / `nextRunAt` — internal, set by the scheduler.
 
-Миграция схемы v1→v2 (`storage.ts`) проставляет дефолтное (выключенное)
-расписание существующим профилям.
+The v1→v2 schema migration (`storage.ts`) sets a default (disabled)
+schedule on existing profiles.
 
-### 11.2 Механика
-`features/scheduler/recurring.ts` — отдельно от `scheduler.ts` (тот управляет
-паузами ВНУТРИ одного прогона). Один `chrome.alarms` на профиль с включённым
-расписанием (`fb_recurring__<key>`). `reconcileSchedules()` — единственный
-источник истины: читает все профили и приводит будильники в соответствие
-(создаёт/чистит), вызывается на install, cold start и по сообщению
-`RECONCILE_SCHEDULES` из попапа после правки. `computeNextRun()` считает
-следующее время с учётом режима и дней недели. На срабатывании
-(`onRecurringAlarm`) находит открытую вкладку сайта или открывает `homeUrl` в
-фоне, ждёт загрузки content-script и запускает `startAuto()` — повторно
-используя весь безопасный механизм (человеческие паузы, дневной лимит, стопы по
-blocked/empty/error). Затем планирует следующий запуск.
+### 11.2 Mechanics
+`features/scheduler/recurring.ts` — separate from `scheduler.ts` (which manages
+the pauses WITHIN a single run). One `chrome.alarms` per profile with an enabled
+schedule (`fb_recurring__<key>`). `reconcileSchedules()` — the single
+source of truth: reads all profiles and brings the alarms into agreement
+(creates/clears them), invoked on install, cold start, and on the
+`RECONCILE_SCHEDULES` message from the popup after an edit. `computeNextRun()` computes the
+next time accounting for the mode and the days of week. On firing
+(`onRecurringAlarm`) it finds an open tab for the site or opens `homeUrl` in the
+background, waits for the content script to load, and runs `startAuto()` — reusing
+the entire safe mechanism (human-like pauses, the daily limit, the stops on
+blocked/empty/error). Then it schedules the next run.
 
 ### 11.3 UI
-Блок «Расписание авто-запуска» на вкладке Профиль: галка включения (грейаут тела
-при выключенном), выбор режима (interval/daily с переключением полей), часы/время,
-дни недели, кнопка «Сохранить расписание», строка статуса со временем следующего
-запуска. Сохранение пишет профиль и шлёт `RECONCILE_SCHEDULES`.
+The "Auto-run schedule" block on the Profile tab: an enable checkbox (graying out the body
+when disabled), a mode selector (interval/daily with field switching), hours/time,
+days of week, a "Save schedule" button, a status line with the time of the next
+run. Saving writes the profile and sends `RECONCILE_SCHEDULES`.
 
-### 11.4 Безопасность
-Расписание НЕ ускоряет сбор и не повышает риск: оно лишь заменяет ручной клик
-«Старт». Все тайминги, лимиты и автостопы профиля действуют как обычно. При
-сигнале блокировки сессия остановится так же, как при ручном запуске.
+### 11.4 Safety
+The schedule does NOT speed up collection or raise the risk: it merely replaces the manual
+"Start" click. All of the profile's timings, limits, and auto-stops act as usual. On a
+block signal the session will stop the same way as on a manual run.

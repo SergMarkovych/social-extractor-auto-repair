@@ -1,128 +1,128 @@
-# CLAUDE.md — инструкция для Claude Code
+# CLAUDE.md — instructions for Claude Code
 
-Ты — механик этого проекта. Пользователь работает в расширении, и когда что-то
-ломается ИЛИ он хочет добавить фичу, он кидает тебе **пакет починки**
-(`repair_pack_*.json`) или просто текстовое сообщение. Твоя задача — разобраться,
-починить/доработать, **проверить**, и вернуть короткий вердикт:
-**«готово, пользуйся»** или **«готово, перезагрузи страницу сайта»** или, если не
-вышло, что именно нужно от пользователя.
+You are the mechanic for this project. The user works inside the extension, and when something
+breaks OR they want to add a feature, they hand you a **repair pack**
+(`repair_pack_*.json`) or just a plain text message. Your job is to figure it out,
+fix/extend it, **verify it**, and return a short verdict:
+**"done, go ahead and use it"** or **"done, reload the site page"** or, if it
+didn't work out, exactly what you need from the user.
 
-Пользователь работает в PowerShell в `D:/git/<repo>`. Он скажет что-то вроде:
-> «почини по пакету в incoming/» или «добавь фичу X».
-
----
-
-## Автоматический режим (через repair-agent)
-
-Когда пользователь жмёт «Отправить на починку» в расширении, локальный
-`scripts/repair-agent.mjs` сам запускает тебя в print-режиме и передаёт задачу
-файлом `incoming/<jobId>/job.json` (схема `repair-job/v1`: `message` — запрос
-пользователя, `log` + `domSnapshot` — для диагностики, `files` — приложенные
-файлы рядом). Твоя работа та же (Шаги 1–5 ниже), НО в конце:
-
-**ОБЯЗАТЕЛЬНО** запиши итоговый вердикт ОДНОЙ строкой в файл
-`incoming/verdict_<jobId>.txt` — именно его агент покажет пользователю в
-расширении. Без этого файла пользователь увидит «Claude не вернул вердикт».
-Пиши вердикт ТОЛЬКО после зелёного гейта.
+The user works in PowerShell in `D:/git/<repo>`. They'll say something like:
+> "fix it from the pack in incoming/" or "add feature X".
 
 ---
 
+## Automatic mode (via repair-agent)
 
+When the user clicks "Send for repair" in the extension, the local
+`scripts/repair-agent.mjs` launches you in print mode itself and passes the task
+as the file `incoming/<jobId>/job.json` (schema `repair-job/v1`: `message` — the user's
+request, `log` + `domSnapshot` — for diagnostics, `files` — attached
+files alongside). Your work is the same (Steps 1–5 below), BUT at the end:
 
-Локальное Chrome-расширение (MV3, TypeScript + WXT) + Python-анализатор для
-личного сбора постов из лент соцсетей (изначально FB-группы). Главный приоритет —
-**не заблокировать аккаунт пользователя**. Полная спецификация — `docs/SPEC.md`.
-
-**Ключевой факт:** в ~90% случаев поломка — это **устаревшие CSS-селекторы FB**,
-а НЕ баг в коде. Селекторы — это *данные* в `src/lib/config.ts` (дефолты) и в
-профилях пользователя. Их починка **не требует менять логику** — только значения.
-
-Приватность: логи и DOM-снимки НИКОГДА не содержат текстов постов и имён —
-только техническую структуру. Не нарушай это: ничего, что раскрывает контент,
-в коммиты и вывод не добавляй.
+**MANDATORY**: write the final verdict on ONE line to the file
+`incoming/verdict_<jobId>.txt` — this is exactly what the agent will show the user in the
+extension. Without this file the user will see "Claude returned no verdict".
+Write the verdict ONLY after the green gate.
 
 ---
 
-## Рабочий цикл (делай по шагам)
 
-### Шаг 1. Прими вход
-- Если есть `repair_pack_*.json` (в `incoming/` или указанный путь) — это баг-репорт.
-- Если пользователь просто описал фичу словами — это запрос фичи, иди в Шаг 4 как «feature».
 
-### Шаг 2. Поставь диагноз (для пакета)
-Запусти анализатор — он сам классифицирует причину:
+A local Chrome extension (MV3, TypeScript + WXT) + a Python analyzer for
+personal collection of posts from social media feeds (originally FB groups). The top priority is
+to **not get the user's account blocked**. The full specification is in `docs/SPEC.md`.
+
+**Key fact:** in ~90% of cases the breakage is **outdated FB CSS selectors**,
+NOT a bug in the code. Selectors are *data* in `src/lib/config.ts` (defaults) and in
+the user's profiles. Fixing them **does not require changing logic** — only the values.
+
+Privacy: logs and DOM snapshots NEVER contain post text or names —
+only the technical structure. Don't break this: never add anything that reveals content
+to commits or output.
+
+---
+
+## Working cycle (do it step by step)
+
+### Step 1. Accept the input
+- If there's a `repair_pack_*.json` (in `incoming/` or a given path) — it's a bug report.
+- If the user just described a feature in words — it's a feature request, go to Step 4 as "feature".
+
+### Step 2. Make a diagnosis (for a pack)
+Run the analyzer — it classifies the cause itself:
 ```bash
-python3 project/analyzer/analyzer.py --pack <путь к repair_pack_*.json>
+python3 project/analyzer/analyzer.py --pack <path to repair_pack_*.json>
 ```
-Прочитай блок **REPAIR-JSON**. Поле `cause` решает, что делать:
+Read the **REPAIR-JSON** block. The `cause` field decides what to do:
 
-| `cause` | Что делать | Менять код? |
+| `cause` | What to do | Change code? |
 |---|---|---|
-| `stale_selectors` | Подбери новые селекторы по **обезличенной структуре** в выводе. Обнови `src/lib/config.ts`. | Нет (только данные) |
-| `parser_bug` | Есть стектрейсы → чини `src/features/collector/parser.ts` или `engine.ts`. | Да |
-| `blocked` | НЕ трогай код. Это сигнал капчи/бана. Скажи пользователю снизить нагрузку (пресет `paranoid`), не запускать часто. | Нет |
-| `clean` | Ошибок нет — вероятно это запрос фичи. Иди в Шаг 4 как «feature». | Зависит |
-| `unknown` | Прочитай лог и структуру вручную, реши сам. | Зависит |
+| `stale_selectors` | Pick new selectors from the **anonymized structure** in the output. Update `src/lib/config.ts`. | No (data only) |
+| `parser_bug` | There are stack traces → fix `src/features/collector/parser.ts` or `engine.ts`. | Yes |
+| `blocked` | Do NOT touch the code. This is a captcha/ban signal. Tell the user to lower the load (the `paranoid` preset), don't run it often. | No |
+| `clean` | No errors — probably a feature request. Go to Step 4 as "feature". | Depends |
+| `unknown` | Read the log and structure manually, decide yourself. | Depends |
 
-### Шаг 3. Чини селекторы (самый частый путь: `stale_selectors`)
-1. Открой обезличенную СТРУКТУРУ из вывода анализатора. Там видно новые
-   теги/классы/`role`/`aria`/`data-*` и ФОРМЫ ссылок (`href~="/groups/N/user/N/"`).
-2. Сопоставь: какой селектор находит 0 (`selectorCounts`), и чем его заменить по структуре.
-   - автор обычно: ссылка на профиль — ищи `a[href*="/user/"]` или по `role="link"`.
-   - текст поста: контейнер с `data-ad-rendering-role="story_message"` / `dir="auto"`.
-   - время/пермалинк: ссылка с формой `/posts/N` или `/permalink/`.
-3. Обнови соответствующие поля в `src/lib/config.ts` (объект `DEFAULT_CONFIG`).
-   Это и есть «починка» — никакой логики не трогай.
+### Step 3. Fix the selectors (the most common path: `stale_selectors`)
+1. Open the anonymized STRUCTURE from the analyzer output. There you can see new
+   tags/classes/`role`/`aria`/`data-*` and link FORMS (`href~="/groups/N/user/N/"`).
+2. Match them up: which selector finds 0 (`selectorCounts`), and what to replace it with based on the structure.
+   - the author is usually: a link to the profile — look for `a[href*="/user/"]` or by `role="link"`.
+   - post text: a container with `data-ad-rendering-role="story_message"` / `dir="auto"`.
+   - timestamp/permalink: a link with the form `/posts/N` or `/permalink/`.
+3. Update the corresponding fields in `src/lib/config.ts` (the `DEFAULT_CONFIG` object).
+   That's the "fix" — don't touch any logic.
 
-### Шаг 4. Фича / правка кода
-- Бизнес-логика живёт ТОЛЬКО в `src/lib/` и `src/features/`, не в DOM/UI слое.
-- Любое новое межконтекстное сообщение — добавляй вариант в union в
-  `src/lib/messaging.ts` (компилятор заставит обработать его везде).
-- Манифест генерируется WXT из `wxt.config.ts` — **руками не править**.
-- Сохраняй форматы данных `generic-extract/v1` и `extractor-log/v1` — иначе
-  сломается `analyzer.py`.
+### Step 4. Feature / code change
+- Business logic lives ONLY in `src/lib/` and `src/features/`, not in the DOM/UI layer.
+- Any new cross-context message — add a variant to the union in
+  `src/lib/messaging.ts` (the compiler will force you to handle it everywhere).
+- The manifest is generated by WXT from `wxt.config.ts` — **don't edit it by hand**.
+- Preserve the `generic-extract/v1` and `extractor-log/v1` data formats — otherwise
+  `analyzer.py` will break.
 
-### Шаг 5. ГЕЙТ — проверь перед тем, как сказать «готово»
-Никогда не говори «готово» вслепую. Запусти smoke-проверку:
+### Step 5. THE GATE — verify before you say "done"
+Never say "done" blindly. Run the smoke check:
 ```bash
-cd project && node scripts/smoke-check.mjs <путь к repair_pack_*.json>
+cd project && node scripts/smoke-check.mjs <path to repair_pack_*.json>
 ```
-(путь к пакету опционален; с ним гейт ещё и проверит, что сломанные селекторы
-действительно изменены). Гейт делает: `npm run compile` → `npm run build` →
-проверка непустых селекторов → сверка с пакетом.
-- Гейт упал → НЕ говори «готово». Почини то, на что он ругается, и повтори.
-- Гейт прошёл (`SMOKE OK`) → переходи к Шагу 6.
+(the pack path is optional; with it the gate also checks that the broken selectors
+were actually changed). The gate does: `npm run compile` → `npm run build` →
+a non-empty-selectors check → comparison against the pack.
+- Gate failed → do NOT say "done". Fix whatever it complains about and repeat.
+- Gate passed (`SMOKE OK`) → move on to Step 6.
 
-### Шаг 6. Вердикт пользователю (коротко)
-Выбери одну формулировку:
-- Менял только селекторы/данные в `config.ts`, расширение пересобрано →
-  **«Готово. Перезагрузи `chrome://extensions` (кнопка ⟳ на расширении) и
-  обнови вкладку сайта.»**
-- Менял код и пересобрал → то же + при необходимости «удали старый профиль
-  буфер, если структура поменялась».
-- `cause=blocked` → **«Код не трогал. Это похоже на сигнал блокировки —
-  поставь пресет „paranoid" и не запускай часто.»**
-- Не смог (нет структуры в пакете) → **«Пришли пакет заново, открыв вкладку
-  целевого сайта: тогда приложится структура страницы и я починю точно.»**
+### Step 6. Verdict for the user (short)
+Pick one phrasing:
+- Changed only selectors/data in `config.ts`, extension rebuilt →
+  **"Done. Reload `chrome://extensions` (the ⟳ button on the extension) and
+  refresh the site tab."**
+- Changed code and rebuilt → the same + if needed "delete the old profile
+  buffer if the structure changed".
+- `cause=blocked` → **"Didn't touch the code. This looks like a blocking signal —
+  set the 'paranoid' preset and don't run it often."**
+- Couldn't do it (no structure in the pack) → **"Send the pack again with the target
+  site's tab open: then the page structure will be attached and I'll fix it precisely."**
 
-Всегда упоминай, что новые селекторы стоит прогнать через **вкладку „Тест"** в
-попапе перед реальным сбором.
+Always mention that new selectors should be run through the **"Test" tab** in the
+popup before a real collection.
 
 ---
 
-## Команды-шпаргалка
+## Cheat-sheet commands
 ```bash
-# диагноз пакета
+# diagnose a pack
 python3 project/analyzer/analyzer.py --pack incoming/repair_pack_*.json
-# гейт (компиляция + сборка + проверка селекторов)
+# gate (compile + build + selector check)
 cd project && node scripts/smoke-check.mjs ../incoming/repair_pack_*.json
-# ручная сборка
+# manual build
 cd project && npm run build      # → project/.output/chrome-mv3/
 ```
 
-## Жёсткие правила
-- Не добавляй в вывод/коммиты тексты постов, имена, реальные URL — приватность.
-- При `stale_selectors` не трогай логику — только значения в `config.ts`.
-- Не говори «готово» без зелёного `SMOKE OK`.
-- Не правь `wxt.config.ts`-манифест руками и не ломай схемы данных анализатора.
-- Если причина неясна или пакет без структуры — скажи это прямо, не угадывай селекторы.
+## Hard rules
+- Don't add post text, names, or real URLs to output/commits — privacy.
+- On `stale_selectors` don't touch the logic — only the values in `config.ts`.
+- Don't say "done" without a green `SMOKE OK`.
+- Don't edit the `wxt.config.ts` manifest by hand and don't break the analyzer's data schemas.
+- If the cause is unclear or the pack has no structure — say so directly, don't guess at selectors.

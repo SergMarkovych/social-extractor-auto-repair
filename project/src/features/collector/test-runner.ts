@@ -178,7 +178,7 @@ export function fieldMap(cfg: RuntimeConfig, lang: Language = "en"): FieldMapRes
       core: meta.core,
       available: rate > 0,
       fillRate: Math.round(rate * 100),
-      example: example || "(пусто)",
+      example: example || "(empty)",
       collect,
     });
   }

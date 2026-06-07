@@ -115,7 +115,7 @@ function rerenderActiveTab(): void {
 
 // --- the default Facebook profile (created on first run) -------------------
 function defaultFacebookProfile(): Profile {
-  const p = makeProfile("Facebook группа", "https://www.facebook.com/groups");
+  const p = makeProfile("Facebook group", "https://www.facebook.com/groups");
   return {
     ...p,
     key: "facebook",
