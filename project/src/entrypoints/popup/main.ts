@@ -40,6 +40,7 @@ import {
 import { HELP, RISK_NOTE, platformForHost } from "../../lib/popup-data";
 import { collectSystemMetrics, fmtBytes, type SystemMetrics } from "../../lib/system";
 import { t, type Language } from "../../lib/i18n";
+import { renderDebugLines } from "../../lib/debug-view";
 
 let lang: Language = "en";
 
@@ -976,47 +977,8 @@ async function openAndMaybeStart(key: string, startAfter: boolean): Promise<void
 }
 
 // --- debug ------------------------------------------------------------------
-function fmtMs(ms: number | null): string {
-  if (ms == null) return t("debug.dash", lang);
-  const s = Math.round(ms / 1000);
-  return s < 60 ? t("debug.secs", lang, { s }) : t("debug.minssecs", lang, { m: Math.floor(s / 60), s: s % 60 });
-}
-function logLine(e: { code?: string; params?: Record<string, string | number>; msg?: string }): string {
-  return e.code ? t(e.code, lang, e.params) : (e.msg || "");
-}
 function renderDebug(d: Record<string, unknown> | undefined): string {
-  if (!d || !d.ok) return t("debug.noResponse", lang);
-  const g = (k: string) => d[k] as never;
-  const dash = t("debug.dash", lang);
-  const L: string[] = [];
-  L.push(t("debug.state", lang, {
-    state: d.running ? t("debug.collecting", lang) : t("debug.stopped", lang),
-    auto: d.autoMode ? t("debug.auto", lang) : "",
-  }));
-  L.push(t("debug.statusLine", lang, { status: t(String(d.status || ""), lang) || dash }));
-  if (d.endReason) L.push(t("debug.endReason", lang, { reason: String(d.endReason) }));
-  L.push("", t("debug.profile", lang, { profile: String(d.profile) }));
-  L.push(t("debug.bufferLine", lang, { total: String(d.total), size: fmtBytes(Number(d.bytes) || 0), gained: String(d.sessionGained) }));
-  L.push(t("debug.cutoffLine", lang, { cutoff: (d.cutoff as string) || t("debug.unset", lang) }), "");
-  L.push(t("debug.postsOnPage", lang, { count: String(d.postsOnPage) }));
-  L.push(t("debug.streaks", lang, {
-    empty: String(d.emptyStreak ?? 0), maxEmpty: String(d.maxEmptyStreak ?? dash),
-    error: String(d.errorStreak ?? 0), maxError: String(d.maxErrorStreak ?? dash),
-  }));
-  L.push(t("debug.expandClicks", lang, { clicks: String(d.expandClicks) }));
-  L.push(t("debug.pageHeight", lang, { height: String(d.pageHeight) }));
-  L.push(t("debug.nextStep", lang, { ms: fmtMs(g("nextActionInMs")) }));
-  if (d.sessionElapsedMs != null) L.push(t("debug.sessionElapsed", lang, { elapsed: fmtMs(g("sessionElapsedMs")), limit: fmtMs(g("sessionLimitMs")) }));
-  L.push("", t("debug.lastPost", lang, { author: t(String(d.lastPostAuthor || ""), lang) || dash }));
-  if (d.lastPostPreview) L.push(t("debug.lastPostPreview", lang, { preview: String(d.lastPostPreview) }));
-  L.push("", t("debug.logHeader", lang));
-  const tail = (d.logTail as { level: string; t: string; where: string; msg: string; code?: string; params?: Record<string, string | number> }[]) || [];
-  tail.forEach((e) => {
-    const icon = e.level === "error" ? "❌" : e.level === "warn" ? "⚠️" : "·";
-    L.push(`${icon} ${(e.t || "").slice(11, 19)} ${e.where}: ${logLine(e)}`);
-  });
-  if (!tail.length) L.push(t("debug.logEmpty", lang));
-  return L.join("\n");
+  return renderDebugLines(d, lang).join("\n");
 }
 async function pollDebug(): Promise<void> {
   const body = $("debugBody");
@@ -1186,6 +1148,18 @@ function bind(): void {
     else delete state.profiles[state.activeProfile].lastTestOk;
     await persist();
     await refreshOnboard();
+  });
+  $("openMonitor")?.addEventListener("click", async () => {
+    // chrome.sidePanel.open requires a user gesture — this click is one. Open it
+    // for the current window so the monitor persists after the popup closes.
+    try {
+      const win = await chrome.windows.getCurrent();
+      const api = (chrome as unknown as { sidePanel?: { open: (o: { windowId?: number }) => Promise<void> } }).sidePanel;
+      if (api && win.id != null) await api.open({ windowId: win.id });
+      else setStatus(t("monitor.noScript", lang));
+    } catch {
+      setStatus(t("monitor.noScript", lang));
+    }
   });
   $("fieldMap")?.addEventListener("click", () => void runFieldMap());
   $("suggest")?.addEventListener("click", async () => {
