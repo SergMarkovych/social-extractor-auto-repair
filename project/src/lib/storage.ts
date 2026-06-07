@@ -27,8 +27,28 @@ const K = {
   log: (key: string) => `extract_log__${sanitize(key)}`,
 } as const;
 
+/** Deterministic short hash (FNV-1a, base36) — disambiguates lossy sanitize. */
+function shortHash(s: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36).slice(0, 6);
+}
+
+/**
+ * Filesystem/key-safe form of a profile key. JS \w is ASCII-only, so a naive
+ * replace collapses any non-ASCII (e.g. Cyrillic "Хабр") or special-char key to
+ * the same string, making distinct profiles silently share a buffer. When the
+ * replacement is LOSSY we append a short hash of the original to keep namespaces
+ * distinct; already-safe keys are returned unchanged (so existing ASCII buffers
+ * keep their namespace — no migration needed for the common case).
+ */
 export function sanitize(key: string): string {
-  return String(key || "default").replace(/[^\w.-]/g, "_");
+  const k = String(key || "default");
+  const safe = k.replace(/[^\w.-]/g, "_");
+  return safe === k ? safe : `${safe}-${shortHash(k)}`;
 }
 
 const LOG_RING = 500;
