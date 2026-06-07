@@ -131,13 +131,40 @@ def analyze_unit(text):
     }
 
 
+def read_json(path):
+    """Read + parse a JSON file. Returns (data, None) or (None, error_message)
+    — never raises — so callers can report a clear message instead of crashing."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f), None
+    except FileNotFoundError:
+        return None, "file not found"
+    except json.JSONDecodeError as e:
+        return None, f"not valid JSON ({e.msg} at line {e.lineno})"
+    except OSError as e:
+        return None, f"could not read ({e})"
+
+
 def load_all(paths):
     by_id = {}
     for path in paths:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        posts = data["posts"] if isinstance(data, dict) and "posts" in data else data
+        data, err = read_json(path)
+        if err:
+            print(f"  ! skipping {path}: {err}")
+            continue
+        if isinstance(data, dict) and "posts" in data:
+            posts = data["posts"]
+        elif isinstance(data, list):
+            posts = data
+        else:
+            print(f"  ! skipping {path}: expected an object with a 'posts' array, or a list of posts")
+            continue
+        if not isinstance(posts, list):
+            print(f"  ! skipping {path}: 'posts' is not a list")
+            continue
         for p in posts:
+            if not isinstance(p, dict):
+                continue  # ignore non-object entries
             pid = p.get("id") or p.get("permalink") or f"{p.get('author')}|{(p.get('text') or '')[:60]}"
             by_id[pid] = p
     return list(by_id.values())
@@ -241,8 +268,13 @@ def summarize_pack(path):
     """Read a repair-pack/v1 (log + anonymized page structure) and emit a
     machine-readable diagnosis. Prints human-readable text and a REPAIR-JSON
     block convenient for an agent to parse."""
-    with open(path, "r", encoding="utf-8") as f:
-        pack = json.load(f)
+    pack, err = read_json(path)
+    if err:
+        print(f"  ! cannot read pack {path}: {err}")
+        return
+    if not isinstance(pack, dict):
+        print(f"  ! {path} is not a repair-pack object")
+        return
     if pack.get("_schema") != "repair-pack/v1":
         return summarize_log(path)
 
@@ -320,8 +352,10 @@ def summarize_pack(path):
 
 def summarize_log(path):
     """Read the extension log and show what to fix."""
-    with open(path, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    data, err = read_json(path)
+    if err:
+        print(f"  ! cannot read log {path}: {err}")
+        return
     log = data.get("log", data) if isinstance(data, dict) else data
     meta = data.get("_meta", {}) if isinstance(data, dict) else {}
 
