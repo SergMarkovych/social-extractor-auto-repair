@@ -29,6 +29,16 @@
 > (AB#339/345/350). Engine-safety behaviors (cutoff, empty/error streaks, scheduler
 > reschedule + per-day cap) and the live collection pipeline gained deterministic +
 > live e2e coverage (AB#284/285).
+>
+> **ℹ️ Update v1.4:** the in-extension data lifecycle is now complete — the buffer
+> can be **exported as CSV** (flat table for spreadsheets, alongside the JSON
+> export; AB#371), summarized in place via per-profile **quick stats** (total /
+> unique + top authors / date range / fill rates / total comments; AB#372), and
+> **searched** by author/text with snippet results on the Admin tab (AB#373). The
+> pure helpers (`buildCsv`, `bufferStats`, `searchPosts`, plus the earlier
+> scheduler/count/key math) are unit-tested directly. A security review also closed
+> a **drive-by RCE** in the repair-agent (origin gating + path-traversal guard;
+> AB#356/357) and hardened several parsers; see the repo's git history / ADO.
 
 ---
 

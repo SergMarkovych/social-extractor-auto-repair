@@ -99,8 +99,12 @@ at the top is shared across all tabs — it determines the active site. The **Re
 "Advanced" sub-section.
 
 The **Admin** tab is split into two sub-tabs:
-- **Profiles** — a list of profiles with statistics (posts in the buffer, test status,
-  log) and actions (make active, export, clear buffer, delete).
+- **Profiles** — a search box over the active profile's collected posts (author/text,
+  with snippets), a list of profiles with statistics (posts in the buffer, test status,
+  log) and per-profile actions: make active, **Export** (JSON, straight from storage —
+  no open tab needed), **Export CSV** (flat table for spreadsheets), **Stats** (quick
+  in-popup summary: posts / unique + top authors / date range / fill rates / comments),
+  clear buffer, delete.
 - **System** — diagnostics: extension version and data schema version
   (saved / current), storage usage (`getBytesInUse` + a bar),
   data aggregates (profiles, posts, log entries, errors/warnings),
