@@ -672,6 +672,54 @@ test("AB#353 open-and-start: the background runs navigate→test→start with no
 });
 
 // ---------------------------------------------------------------------------
+// AB#368 — a non-anchor permalink selector must not throw (and error-streak the
+// session); parseTime should just yield a null permalink.
+// ---------------------------------------------------------------------------
+test("AB#368 parseTime: a non-anchor permalink selector doesn't error-streak the session", async () => {
+  await resetEngineState();
+  // Posts whose "permalink" element is a <span> (NOT an anchor) — a plausible
+  // selector misconfig. Author/text/time are populated so posts are non-empty.
+  const items = Array.from({ length: 4 }, (_, i) =>
+    `<article><a class="auth" href="https://x.test/u${i}">user${i}</a>` +
+    `<div class="txt">a populated post body number ${i} for the parse-time guard test</div>` +
+    `<time datetime="2026-01-0${i + 1}T00:00:00Z">t</time>` +
+    `<span class="perma">not-an-anchor-${i}</span></article>`,
+  ).join("\n");
+  const html = `<!doctype html><html><head><title>na</title></head><body><main>${items}</main></body></html>`;
+
+  const page = await context.newPage();
+  await page.route("https://www.facebook.com/**", (route) =>
+    route.fulfill({ status: 200, contentType: "text/html", body: html }),
+  );
+  await page.goto(FB_URL, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector("article", { state: "attached", timeout: 10_000 });
+  const tabId = await serviceWorker.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url: url + "*" });
+    return tab?.id ?? -1;
+  }, "https://www.facebook.com/");
+  await serviceWorker.evaluate(
+    async ({ id, file }) => {
+      try {
+        await chrome.scripting.executeScript({ target: { tabId: id }, files: [file] });
+      } catch { /* already injected */ }
+    },
+    { id: tabId, file: CONTENT_JS },
+  );
+
+  await tabMsg(tabId, { type: "START", cfg: stubCfg({ key: "nonanchor", permalinkSelector: "span.perma", maxErrorStreak: 2 }), cutoff: null, auto: false });
+  const s = await pollStatus(tabId, (st) => Number(st.count) > 0 || st.running === false, 15_000);
+  await tabMsg(tabId, { type: "STOP" });
+  await page.close();
+
+  // Pre-fix: parseTime threw on span.href -> every post errored -> error_streak,
+  // count 0. Post-fix: permalink is null, posts collect normally.
+  const pass = Number(s.count) > 0 && s.endReason !== "error_streak";
+  record("#non-anchor-permalink (AB#368)", pass ? "PASS" : "FAIL", `count=${s.count} endReason=${s.endReason}`);
+  expect(Number(s.count), "posts must collect despite a non-anchor permalink").toBeGreaterThan(0);
+  expect(s.endReason, "a non-anchor permalink must not error-streak the session").not.toBe("error_streak");
+});
+
+// ---------------------------------------------------------------------------
 test("coverage map: scenarios covered by sibling specs are recorded, not re-run", async () => {
   record("#3b error-streak", "ELSEWHERE", "shares the abort path proven by #3 empty-streak (engine.ts processPost error branch)");
   record("#4 repair round-trip", "ELSEWHERE", "repair-resume.spec.ts (freeze-fix + resume, agent-less; live localhost:7345 verdict out of e2e scope)");

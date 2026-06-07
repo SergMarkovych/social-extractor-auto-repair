@@ -35,7 +35,11 @@ export function parseTime(a: Element, cfg: RuntimeConfig): ParsedTime {
   const link = cfg.permalinkSelector
     ? a.querySelector<HTMLAnchorElement>(cfg.permalinkSelector)
     : null;
-  const permalink = link ? link.href.split("?")[0] : null;
+  // The <a> generic is only a cast — a misconfigured permalinkSelector can match
+  // a non-anchor, whose .href is undefined. Guard so it yields null instead of
+  // throwing (which would error-streak the whole session).
+  const href = (link as HTMLAnchorElement | null)?.href;
+  const permalink = typeof href === "string" ? href.split("?")[0] : null;
   const tEl = cfg.timeSelector ? a.querySelector(cfg.timeSelector) : null;
   const label = tEl
     ? tEl.getAttribute("aria-label") ||
