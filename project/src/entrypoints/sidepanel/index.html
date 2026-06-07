@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Monitor</title>
+    <style>
+      body { font: 12px/1.4 system-ui, sans-serif; margin: 0; padding: 10px; color: #222; }
+      h4 { margin: 0 0 8px; font-size: 13px; }
+      #meta { color: #777; margin-bottom: 8px; }
+      #panel { white-space: pre-wrap; word-break: break-word; margin: 0; }
+      .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+      .on { background: #1a7f37; }
+      .off { background: #999; }
+    </style>
+  </head>
+  <body>
+    <h4 id="title">Monitor</h4>
+    <div id="meta"></div>
+    <pre id="panel"></pre>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

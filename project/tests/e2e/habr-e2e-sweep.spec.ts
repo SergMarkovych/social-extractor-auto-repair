@@ -591,6 +591,33 @@ test("AB#334 auto-suggest: finds a repeated div container on a div-soup page", a
 });
 
 // ---------------------------------------------------------------------------
+// AB#338 — side-panel monitor: the persistent panel entrypoint loads + renders.
+// (The shared renderDebugLines itself is regression-covered by popup-sweep's
+// Debug-tab test, which now routes through the same extracted module.)
+// ---------------------------------------------------------------------------
+test("AB#338 side-panel monitor loads, resolves i18n, and renders without error", async () => {
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`, { waitUntil: "domcontentloaded" });
+  // init() sets the title from i18n; tick() runs immediately and updates #meta.
+  await panel.waitForFunction(
+    () => (document.getElementById("title")?.textContent || "").length > 0 &&
+          (document.getElementById("meta")?.textContent || "").length > 0,
+    null,
+    { timeout: 6_000 },
+  );
+  const title = await panel.locator("#title").textContent();
+  const meta = (await panel.locator("#meta").textContent()) ?? "";
+  await panel.close();
+  // The panel page itself is the active tab (chrome-extension://, not https), so
+  // tick() lands on the "open a site tab to monitor" branch — proving the full
+  // activeTab -> render loop runs end to end without throwing.
+  const pass = title === "Live monitor" && meta.length > 0;
+  record("#side-panel monitor (AB#338)", pass ? "PASS" : "FAIL", `title="${title}" meta.len=${meta.length}`);
+  expect(title, "monitor renders its localized title").toBe("Live monitor");
+  expect(meta.length, "monitor renders a state line via the tick loop").toBeGreaterThan(0);
+});
+
+// ---------------------------------------------------------------------------
 test("coverage map: scenarios covered by sibling specs are recorded, not re-run", async () => {
   record("#3b error-streak", "ELSEWHERE", "shares the abort path proven by #3 empty-streak (engine.ts processPost error branch)");
   record("#4 repair round-trip", "ELSEWHERE", "repair-resume.spec.ts (freeze-fix + resume, agent-less; live localhost:7345 verdict out of e2e scope)");
