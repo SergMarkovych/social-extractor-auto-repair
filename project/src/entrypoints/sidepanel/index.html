@@ -12,11 +12,21 @@
       .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
       .on { background: #1a7f37; }
       .off { background: #999; }
+      #controls { display: flex; gap: 6px; margin: 8px 0; }
+      #controls button { flex: 1; padding: 5px; font-size: 12px; cursor: pointer; }
+      #controls button:disabled { opacity: 0.5; cursor: default; }
+      #panelStop { background: #fbe9e9; border: 1px solid #e0a0a0; }
+      #panelStatus { font-size: 11px; color: #1a7f37; min-height: 14px; margin-bottom: 4px; }
     </style>
   </head>
   <body>
     <h4 id="title">Monitor</h4>
     <div id="meta"></div>
+    <div id="controls">
+      <button id="panelStop" disabled>Stop + download</button>
+      <button id="panelExport" disabled>Export now</button>
+    </div>
+    <div id="panelStatus"></div>
     <pre id="panel"></pre>
     <script type="module" src="./main.ts"></script>
   </body>
