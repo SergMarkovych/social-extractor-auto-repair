@@ -44,6 +44,14 @@ export type BackgroundMessage =
       pauseMaxMin?: number;
     }
   | { type: "AUTO_STOP" }
+  | {
+      type: "OPEN_AND_START";
+      key: string;
+      tabId: number;
+      homeUrl: string;
+      cfg: RuntimeConfig;
+      cutoff: string | null;
+    }
   | { type: "AUTO_STATUS" }
   | { type: "SESSION_DONE"; reason: EndReason; count: number }
   | { type: "PROGRESS"; count: number; running: boolean }
@@ -104,8 +112,8 @@ export function sendToTab<M extends ContentMessage>(
 const ALL_TYPES = new Set<MessageType>([
   "START", "STOP", "EXPORT", "STATUS", "PING", "TEST", "FIELD_MAP", "SUGGEST", "DOM_SNAPSHOT",
   "SET_FIELDS", "GET_LOG", "CLEAR_LOG", "CLEAR", "DEBUG_STATE",
-  "AUTO_START", "AUTO_STOP", "AUTO_STATUS", "SESSION_DONE", "PROGRESS", "RECONCILE_SCHEDULES",
-  "ENABLE_SITE",
+  "AUTO_START", "AUTO_STOP", "OPEN_AND_START", "AUTO_STATUS", "SESSION_DONE", "PROGRESS",
+  "RECONCILE_SCHEDULES", "ENABLE_SITE",
 ]);
 
 /**

@@ -583,12 +583,6 @@ function renderFieldMap(map: FieldMapResult | undefined): void {
   box.appendChild(ctrl);
 }
 
-async function sendTest(cfg: RuntimeConfig): Promise<TestReport | undefined> {
-  const { tab, ready } = await ensureForActiveTab();
-  if (tab.id == null || !ready) return undefined;
-  return sendToTab(tab.id, { type: "TEST", cfg, lang });
-}
-
 async function runFieldMap(): Promise<void> {
   state.profiles[state.activeProfile] = profileFromForm();
   const cfg = runtimeCfg(activeProfile());
@@ -959,43 +953,41 @@ async function openAndMaybeStart(key: string, startAfter: boolean): Promise<void
     setStatus(t("open.noHomeUrl", lang));
     return;
   }
-  const tab = await activeTab();
-  if (tab.id != null) await chrome.tabs.update(tab.id, { url: p.homeUrl });
   state.activeProfile = key;
   await persist();
   fillProfileSelect();
   formFromProfile(p);
 
+  const tab = await activeTab();
   if (!startAfter) {
+    if (tab.id != null) await chrome.tabs.update(tab.id, { url: p.homeUrl });
     setStatus(t("open.activated", lang));
     return;
   }
-  setStatus(t("open.loading", lang));
-  if (!(await waitForContentScript())) {
-    setStatus(t("open.noPageResponse", lang));
-    return;
-  }
-  setStatus(t("open.pageReady", lang));
-  const test = await sendTest(runtimeCfg({ ...p, key }));
-  if (test?.ok) state.profiles[key].lastTestOk = new Date().toISOString().slice(0, 10);
-  else delete state.profiles[key].lastTestOk;
-  await persist();
-
-  if (!test?.ok) {
-    switchTab("test");
-    setStatus(t("open.testFailed", lang, { report: renderReport(test) }));
-    return;
-  }
+  // Risk gate stays in the popup (it needs the confirm dialog) — a pre-flight on
+  // the cfg, evaluated while the popup is still open.
   if ((p.humanity === "fast" || (p.minStep && p.minStep < 5000)) &&
       !confirm(t("open.confirmRisky", lang))) {
     switchTab("settings");
     setStatus(t("open.fixSettings", lang));
     return;
   }
-  setStatus(t("open.starting", lang));
-  const tb = await activeTab();
-  if (tb.id != null) await sendToTab(tb.id, { type: "START", cutoff: p.homeUrl ? null : null, cfg: runtimeCfg({ ...p, key }), auto: false });
-  setStatus(t("open.collecting", lang));
+  if (tab.id == null) {
+    setStatus(t("open.noPageResponse", lang));
+    return;
+  }
+  // Hand the navigate→test→start off to the background so it survives the popup
+  // closing (the fragile part is the seconds of page-load + test before START).
+  // The outcome surfaces via a notification; lastTestOk is persisted by the SW.
+  void send({
+    type: "OPEN_AND_START",
+    key,
+    tabId: tab.id,
+    homeUrl: p.homeUrl,
+    cfg: runtimeCfg({ ...p, key }),
+    cutoff: null,
+  });
+  setStatus(t("open.handoff", lang));
 }
 
 // --- debug ------------------------------------------------------------------

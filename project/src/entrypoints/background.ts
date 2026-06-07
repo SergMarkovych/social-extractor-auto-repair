@@ -23,6 +23,7 @@ import {
   injectNow,
   reconcileRegistrations,
 } from "../features/sites/site-access";
+import { openAndStart } from "../features/sites/open-start";
 
 function setBadge(count: number, running: boolean): void {
   void chrome.action.setBadgeBackgroundColor({ color: running ? "#1a7f37" : "#777777" });
@@ -58,6 +59,18 @@ export default defineBackground(() => {
           await stopAuto();
           sendResponse({ ok: true });
           break;
+        case "OPEN_AND_START": {
+          // Resilient open→test→start in the SW: survives the popup closing.
+          const r = await openAndStart({
+            key: m.key,
+            tabId: m.tabId,
+            homeUrl: m.homeUrl,
+            cfg: m.cfg,
+            cutoff: m.cutoff,
+          });
+          sendResponse(r);
+          break;
+        }
         case "AUTO_STATUS":
           sendResponse({ ok: true, state: await getSchedulerState() });
           break;
