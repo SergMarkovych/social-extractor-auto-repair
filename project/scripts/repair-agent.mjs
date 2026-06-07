@@ -56,11 +56,25 @@ function cors(req, res) {
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
 }
 
+const MAX_BODY = 50 * 1024 * 1024; // 50 MB hard cap — base64 attachments inflate.
+
 function readBody(req) {
   return new Promise((resolve) => {
     let b = "";
-    req.on("data", (c) => (b += c));
-    req.on("end", () => resolve(b));
+    let size = 0;
+    let over = false;
+    req.on("data", (c) => {
+      if (over) return; // stop accumulating once over the cap (bounds memory)
+      size += c.length;
+      if (size > MAX_BODY) {
+        over = true;
+        resolve(null); // signal "too large"; the handler responds + closes
+        return;
+      }
+      b += c;
+    });
+    req.on("end", () => { if (!over) resolve(b); });
+    req.on("error", () => resolve(null));
   });
 }
 
@@ -144,6 +158,11 @@ const server = createServer(async (req, res) => {
 
   if (req.method === "POST" && url.pathname === "/repair") {
     const body = await readBody(req);
+    if (body === null) {
+      res.writeHead(413); res.end(JSON.stringify({ error: "body too large" }));
+      req.destroy(); // stop the rest of the oversized upload
+      return;
+    }
     let job;
     try { job = JSON.parse(body); } catch {
       res.writeHead(400); res.end(JSON.stringify({ error: "bad json" })); return;

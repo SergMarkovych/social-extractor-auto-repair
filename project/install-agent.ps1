@@ -16,14 +16,22 @@ $claude = (Get-Command claude -ErrorAction SilentlyContinue)
 if (-not $claude) { Write-Warning "Claude Code (claude) not found in PATH — the agent will start but cannot repair until claude is available." }
 
 # Create a VBS wrapper so the agent window does not stay on screen (background launch).
+# Pin node to its resolved full path (not bare "node") so a later PATH-hijack can't
+# redirect this auto-started, Claude-spawning agent to a malicious interpreter.
 $startupDir = [Environment]::GetFolderPath("Startup")
 $vbs = Join-Path $startupDir "repair-agent.vbs"
-$cmd = "node ""$agent"""
+$nodePath = $node.Source
+# Build the command line ("node.exe" "agent.mjs"), then double every quote so it
+# embeds correctly inside the VBS double-quoted string passed to sh.Run. Running
+# node directly (no "cmd /c") avoids cmd's quote-stripping when the node path
+# contains spaces (e.g. "C:\Program Files\nodejs\node.exe").
+$cmdLine = "`"$nodePath`" `"$agent`""
+$vbsCmd = $cmdLine -replace '"', '""'
 @"
 ' Auto-start repair-agent in the background (no visible window).
 Set sh = CreateObject("WScript.Shell")
 sh.CurrentDirectory = "$projectDir"
-sh.Run "cmd /c $cmd", 0, False
+sh.Run "$vbsCmd", 0, False
 "@ | Set-Content -Path $vbs -Encoding ASCII
 
 Write-Host "✓ Auto-start installed: $vbs" -ForegroundColor Green
