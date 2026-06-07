@@ -20,7 +20,7 @@
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PORT = 7345;
@@ -34,9 +34,24 @@ mkdirSync(DONE, { recursive: true });
 
 const jobs = new Map(); // jobId -> { state, step, verdict }
 
-// Allow requests only from the extension (chrome-extension://…) and localhost.
-function cors(res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+// Allow requests only from the extension (chrome-extension://…) or a non-browser
+// caller (no Origin header — e.g. a local CLI). Browsers ALWAYS attach an Origin
+// on cross-origin requests, so a malicious web page cannot reach us without an
+// http(s):// (or "null") Origin — which we reject. This is the real defense:
+// CORS only governs reading the response, not the side effect of POST /repair,
+// which spawns Claude Code with skipped permissions.
+function originAllowed(req) {
+  const o = req.headers.origin;
+  return o === undefined || o.startsWith("chrome-extension://");
+}
+
+function cors(req, res) {
+  const o = req.headers.origin;
+  // Reflect only a trusted extension origin; never echo a web origin or "*".
+  if (o && o.startsWith("chrome-extension://")) {
+    res.setHeader("Access-Control-Allow-Origin", o);
+    res.setHeader("Vary", "Origin");
+  }
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
 }
@@ -114,8 +129,16 @@ function runClaude(jobId, jobFilePath, message) {
 }
 
 const server = createServer(async (req, res) => {
-  cors(res);
+  cors(req, res);
   if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
+
+  // Hard origin gate: reject any browser request that isn't the extension. This
+  // is what stops a visited web page from triggering Claude on this machine.
+  if (!originAllowed(req)) {
+    res.writeHead(403);
+    res.end(JSON.stringify({ error: "forbidden origin" }));
+    return;
+  }
 
   const url = new URL(req.url, `http://localhost:${PORT}`);
 
@@ -133,7 +156,11 @@ const server = createServer(async (req, res) => {
     const jobFile = join(jobDir, "job.json");
     writeFileSync(jobFile, JSON.stringify(job, null, 2), "utf-8");
     for (const f of job.files || []) {
-      try { writeFileSync(join(jobDir, f.name), Buffer.from(f.b64, "base64")); } catch { /* */ }
+      // basename() strips any path component so f.name can't escape jobDir
+      // ("../../evil" -> "evil"); skip empty / dot names.
+      const name = basename(String(f?.name || ""));
+      if (!name || name === "." || name === "..") continue;
+      try { writeFileSync(join(jobDir, name), Buffer.from(String(f.b64 || ""), "base64")); } catch { /* */ }
     }
 
     setJob(jobId, { state: "working", step: "Job accepted…" });
