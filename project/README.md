@@ -1,4 +1,4 @@
-# Generic Social Extractor — v1.0 (refactored)
+# Generic Social Extractor
 
 ![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white)
 ![WXT](https://img.shields.io/badge/built%20with-WXT-67D55E)
@@ -33,20 +33,32 @@ src/
     messaging.ts       # TYPED message bus (discriminated union) + validation
     storage.ts         # typed chrome.storage repository + schemaVersion + migrate()
     config.ts          # defaults, "humanness" presets, profile factory (as data)
-    util.ts            # pure helpers + storage logger
+    util.ts            # helpers + storage logger
+    i18n.ts            # UI strings (English-only)
     popup-data.ts      # hint texts and per-platform risk notes (as data)
     system.ts          # collection of system metrics for the admin System tab
+    debug-view.ts      # shared debug renderer (popup Debug tab + side panel)
+    buffer-stats.ts    # pure stats over the collected buffer
+    search-posts.ts    # pure search over the collected buffer
+    parse-count.ts     # pure "1.2K" / "3M" count parser
   features/
     collector/
       parser.ts        # pure DOM reading (field extraction)
       test-runner.ts   # test mode + field map (read-only, zero actions)
+      suggest.ts       # read-only selector auto-suggest for new/broken sites
       engine.ts        # Collector: session state, scroll/expand/collect loop
     scheduler/
       scheduler.ts     # auto-resume of sessions (chrome.alarms), stateless
+      recurring.ts     # per-profile auto-start schedule (chrome.alarms)
+      recurring-core.ts# pure scheduling math (unit-tested)
+    sites/
+      site-access.ts   # opt-in per-site permission + content-script injection
+      open-start.ts    # background "open → test → start" flow
   entrypoints/
     background.ts      # service worker: migrations, routing messages to the scheduler
     content.ts         # thin adapter: validates messages → Collector/test-runner
     popup/             # UI (index.html + main.ts)
+    sidepanel/         # persistent monitor with Stop + Export
   public/
     _locales/en/       # i18n scaffold (English-only)
     icon/              # icons 16/32/48/128 (PNG, ready)
@@ -54,8 +66,11 @@ analyzer/analyzer.py   # offline analyzer (+ --pack mode: diagnosis of a repair 
 scripts/
   repair-agent.mjs     # local agent: bridge extension↔Claude Code (localhost:7345)
   smoke-check.mjs      # gate: compile + build + selector check before "done"
+tests/e2e/             # Playwright unit + browser e2e specs
 CLAUDE.md              # instructions for Claude Code (how to fix/add features)
+fix.ps1                # one-command manual repair run (PowerShell)
 install-agent.ps1      # auto-start the agent on Windows login (set up once)
+start-repair-agent.cmd # run the agent in a visible window (Windows)
 incoming/              # the agent drops tasks (job.json) and verdicts here
 design/                # source SVGs of the icons (for edits; not included in the build)
 docs/SPEC.md           # product specification
@@ -114,10 +129,12 @@ The **Admin** tab is split into two sub-tabs:
 ## What changed in the refactor
 
 **Security / permissions (least-privilege):**
-- `host_permissions` narrowed from `http://*/*`, `https://*/*` down to Facebook; other
-  sites — via `optional_host_permissions` on request, not at install time.
-- Removed the unused `downloads` and `scripting` permissions.
-- The declared permissions now exactly match the `chrome.*` APIs that are called.
+- `host_permissions` narrowed from `http://*/*`, `https://*/*` down to Facebook plus
+  the local repair agent (`http://localhost:7345/*`); other sites are granted at
+  runtime via `optional_host_permissions`, only after the user opts in.
+- Removed the unused `downloads` permission. `scripting` is used only to inject the
+  content script into sites the user has explicitly granted.
+- The declared permissions match the `chrome.*` APIs that are called.
 - Eliminated an XSS vector: everything is rendered via `textContent`/DOM, nowhere is there
   `innerHTML` with user data.
 - Messages from the content script are validated by sender and type.
@@ -168,6 +185,14 @@ or code (`parser.ts`/`engine.ts`) → the mandatory `scripts/smoke-check.mjs` ga
 → verdict. Privacy: only the technical structure of the page and the
 log go to the agent — without post texts and names.
 
+> ⚠️ **Security note.** The agent runs `claude -p --dangerously-skip-permissions`
+> in this folder, so whoever can send it a task can make Claude Code edit files and
+> run commands on your machine. It listens only on `127.0.0.1` and rejects requests
+> from web pages (any `http(s)://` or `null` Origin), but it accepts any
+> `chrome-extension://` origin and any local process. Only install it on a machine
+> you trust, don't install extensions you don't trust alongside it, and stop it
+> (or don't install it) if you don't use auto-repair.
+
 ### Installing auto-repair (one time)
 ```powershell
 # 1. extension dependencies
@@ -215,9 +240,26 @@ a mint "collection node" on a highlighted row; the large sizes are detailed, the
 (16/32) — a simplified variant for readability in the toolbar. The source SVGs — in
 `design/` (edit them and regenerate the PNGs via cairosvg).
 
-## Next steps (Phase 4–5, not part of this refactor)
+## Tests
 
-- Tests (unit on `lib/`, e2e on collection) — see the testing-hardening phase of the skill.
-- Before publishing — a staged rollout to the Web Store (although collecting feeds from FB almost
-  certainly won't pass Web Store review; the tool is intended for local
-  installation via "Load unpacked").
+Tests live in `tests/e2e/` and run with Playwright.
+
+```bash
+# pure-logic unit tests (no browser) — the required CI gate
+npx playwright test --config tests/e2e/playwright.config.ts \
+  parse-count.spec.ts recurring-core.spec.ts buffer-stats.spec.ts \
+  search-posts.spec.ts sanitize.spec.ts
+
+# all specs, including browser e2e with the built extension (run `npm run build` first)
+npm run test:e2e
+```
+
+Browser e2e needs headful Chromium (`npx playwright install chromium`); on Linux CI
+it runs under `xvfb-run`. Some specs (e.g. `habr-selectors`, `extension-flow`,
+`collect-export`) load live habr.com pages, so they need network access. See
+`.github/workflows/ci.yml` for the exact CI setup.
+
+## Distribution
+
+The extension is meant for local installation via "Load unpacked". Collecting feeds
+from Facebook almost certainly won't pass Chrome Web Store review.
