@@ -1,21 +1,21 @@
-# incoming/ — рабочая папка авто-починки
+# incoming/ — auto-repair working folder
 
-Здесь локальный агент (`scripts/repair-agent.mjs`) держит задачи и вердикты.
+The local agent (`scripts/repair-agent.mjs`) keeps repair jobs and verdicts here.
+Everything in this folder except this README is git-ignored: it can contain page
+structure snapshots and logs.
 
-## Основной режим — через расширение (ничего сюда класть не надо)
-1. Поставь агент один раз: `powershell -ExecutionPolicy Bypass -File install-agent.ps1`
-2. В расширении → вкладка **Починка** → опиши задачу → «🚀 Отправить на починку».
-3. Агент сам создаёт здесь `<jobId>/job.json` (+ приложенные файлы), запускает
-   Claude Code, пишет `verdict_<jobId>.txt`, а статус возвращает в попап.
+## Main mode — through the extension (you don't need to put anything here)
+1. Install the agent once: `powershell -ExecutionPolicy Bypass -File install-agent.ps1`
+2. In the extension → the **Repair** tab → describe the task → "🚀 Send for repair".
+3. The agent creates `<jobId>/job.json` here (plus attached files), runs
+   Claude Code, writes `verdict_<jobId>.txt`, and returns the status to the popup.
 
-Тебе сюда заходить не нужно — это внутренняя кухня агента.
-
-## Запасной режим — вручную (если агент не используешь)
-1. В расширении → Починка → «Расширенное» → «🛠 Сохранить пакет для починки».
-2. Положи скачанный `repair_pack_*.json` сюда.
-3. В PowerShell из папки project:
+## Fallback mode — manual (if you don't use the agent)
+1. In the extension → Repair → "Advanced" → "🛠 Save a repair pack".
+2. Put the downloaded `repair_pack_*.json` here.
+3. In PowerShell, from the `project` folder:
    ```powershell
-   claude "почини по пакету в incoming/"
+   claude "fix using the pack in incoming/"
    ```
-Claude прочитает CLAUDE.md, поставит диагноз (`analyzer.py --pack`), починит,
-прогонит smoke-гейт и вернёт вердикт.
+Claude reads CLAUDE.md, makes a diagnosis (`analyzer.py --pack`), fixes the issue,
+runs the smoke gate, and returns a verdict.

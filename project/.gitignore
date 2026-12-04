@@ -17,3 +17,11 @@ tests/e2e/screenshots/
 tests/e2e/collect-export.json
 tests/e2e/offline-export.json
 tests/e2e/offline-export.csv
+
+# exports / logs / repair packs saved from the extension (personal data)
+extract_*.json
+extractor_log_*.json
+repair_pack_*.json
+advice.json
+advice.csv
+authors.json
